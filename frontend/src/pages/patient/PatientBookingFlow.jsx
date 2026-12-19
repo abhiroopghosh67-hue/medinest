@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, CreditCard, Clock } from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { useApp } from '../../contexts/AppContext.jsx';
 import { api, getApiError } from '../../services/api.js';
 import { generateLocalDoctorSlots } from '../../utils/slotEngine.js';
@@ -105,6 +106,16 @@ export function PatientBookingFlow({
 
   if (reservedApt) {
     const payAmount = payStage === 'full_100' ? reservedApt.consultationFee : reservedApt.advanceRequired;
+    const upiId = hospitalSettings.upiId || 'arghade4102h@slc';
+    const upiUri = `upi://pay?${new URLSearchParams({
+      pa: upiId,
+      pn: hospitalSettings.upiName || 'MediNest Hospital',
+      am: Number(payAmount || 0).toFixed(2),
+      cu: 'INR',
+      tn: `MediNest ${reservedApt.appointmentId}`,
+    }).toString()}`;
+    const bookingVerifyUrl = `${window.location.origin}/booking.html?id=${encodeURIComponent(reservedApt.appointmentId)}`;
+
     return (
       <div className="card-surface mx-auto max-w-2xl space-y-5 p-6">
         <div className="flex items-center gap-2 text-primary-deep">
@@ -118,13 +129,22 @@ export function PatientBookingFlow({
           <p>Consultation Fee: <strong>Rs. {reservedApt.consultationFee}</strong> (50% Advance: Rs. {reservedApt.advanceRequired})</p>
         </div>
 
-        <div className="rounded-lg border border-mint-strong bg-mint/40 p-4 text-sm">
-          <p className="font-bold text-primary-deep">Manual UPI Payment Details</p>
-          <p className="mt-1 text-ink">UPI ID: <strong>{hospitalSettings.upiId}</strong> ({hospitalSettings.upiName})</p>
-          {hospitalSettings.upiQrUrl ? (
-            <img src={hospitalSettings.upiQrUrl} alt="Hospital UPI QR" className="mt-3 h-40 w-40 rounded-lg border border-line bg-white object-contain p-2" />
-          ) : null}
-          <p className="mt-2 text-xs text-ink-muted">{hospitalSettings.paymentInstructions}</p>
+        <div className="grid gap-4 rounded-lg border border-mint-strong bg-mint/40 p-4 text-sm sm:grid-cols-2">
+          <div className="flex flex-col items-center rounded-lg border border-line bg-white p-4 text-center">
+            <p className="text-xs font-bold text-primary-deep">Scan UPI QR (Auto-fills Rs. {payAmount})</p>
+            <div className="my-3 rounded-lg border border-line p-2">
+              <QRCodeCanvas value={upiUri} size={160} level="M" />
+            </div>
+            <p className="text-xs text-ink">UPI ID: <strong>{upiId}</strong></p>
+            <p className="mt-1 text-[11px] text-ink-muted">Exact due amount is embedded in QR.</p>
+          </div>
+          <div className="flex flex-col items-center rounded-lg border border-line bg-white p-4 text-center">
+            <p className="text-xs font-bold text-primary-deep">Unique Booking QR Pass</p>
+            <div className="my-3 rounded-lg border border-line p-2">
+              <QRCodeCanvas value={bookingVerifyUrl} size={160} level="M" />
+            </div>
+            <p className="text-[11px] text-ink-muted">Scan to view booked patient, service, and total paid.</p>
+          </div>
         </div>
 
         <form onSubmit={handlePaymentSubmit} className="space-y-4">

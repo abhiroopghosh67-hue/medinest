@@ -124,6 +124,21 @@ async function syncStarterCatalog() {
   renderView();
 }
 
+function animateCountUp(el, targetValue, prefix = '') {
+  if (!el) return;
+  const target = Number(targetValue || 0);
+  const start = performance.now();
+  const duration = 650;
+  const step = (now) => {
+    const progress = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const val = Math.round(target * eased);
+    el.textContent = `${prefix}${val.toLocaleString('en-IN')}`;
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function renderView() {
   const root = $('adm-content');
   if (activeTab === 'dashboard') {
@@ -135,16 +150,19 @@ function renderView() {
           <h3 style="font-size:15px;">Initialize 24 Departments &amp; 10 Specialist Doctors</h3>
           <p style="font-size:12px; color:var(--mn-primary-deep);">Populate Cloud Firestore with all 24 hospital departments and 10 doctors (Dr. Arbind Kumar, Dr. Abhirup Ghosh, Dr. Kanika Ghosh, etc.).</p>
         </div>
-        <button type="button" id="btn-sync-catalog" class="btn btn-primary btn-sm">Sync 24 Departments &amp; 10 Doctors</button>
+        <button type="button" id="btn-sync-catalog" class="btn btn-primary btn-sm" data-tip="Saves all 24 departments and 10 doctors to Firestore">Sync 24 Departments &amp; 10 Doctors</button>
       </div>
       <div class="grid-5">
-        <div class="card"><p class="label">Patients</p><p style="font-size:24px; font-weight:800;">${state.patients.length}</p></div>
-        <div class="card"><p class="label">Doctors</p><p style="font-size:24px; font-weight:800;">${state.doctors.length}</p></div>
-        <div class="card"><p class="label">Receptionists</p><p style="font-size:24px; font-weight:800;">${state.receptionists.length}</p></div>
-        <div class="card"><p class="label">Pending Payments</p><p style="font-size:24px; font-weight:800;">${pendingPay}</p></div>
-        <div class="card"><p class="label">Verified Revenue</p><p style="font-size:24px; font-weight:800;">Rs. ${rev}</p></div>
+        <div class="card"><p class="label">Patients</p><p class="adm-counter" data-target="${state.patients.length}" style="font-size:26px; font-weight:800; color:var(--mn-primary-deep);">0</p></div>
+        <div class="card"><p class="label">Doctors</p><p class="adm-counter" data-target="${state.doctors.length}" style="font-size:26px; font-weight:800; color:var(--mn-primary-deep);">0</p></div>
+        <div class="card"><p class="label">Receptionists</p><p class="adm-counter" data-target="${state.receptionists.length}" style="font-size:26px; font-weight:800; color:var(--mn-primary-deep);">0</p></div>
+        <div class="card"><p class="label">Pending Payments</p><p class="adm-counter" data-target="${pendingPay}" style="font-size:26px; font-weight:800; color:var(--mn-primary-deep);">0</p></div>
+        <div class="card"><p class="label">Verified Revenue</p><p class="adm-counter" data-target="${rev}" data-prefix="Rs. " style="font-size:26px; font-weight:800; color:var(--mn-primary-deep);">Rs. 0</p></div>
       </div>
     `;
+    root.querySelectorAll('.adm-counter').forEach((el) => {
+      animateCountUp(el, el.getAttribute('data-target'), el.getAttribute('data-prefix') || '');
+    });
     $('btn-sync-catalog').addEventListener('click', syncStarterCatalog);
     return;
   }
@@ -502,7 +520,7 @@ function renderView() {
         <input type="text" id="s-name" class="input" placeholder="Hospital Name" value="MediNest Hospital" />
         <input type="text" id="s-phone" class="input" placeholder="Phone" value="+91 9330186436" />
         <input type="email" id="s-email" class="input" placeholder="Email" value="abhiroopghosh67@gmail.com" />
-        <input type="text" id="s-upi" class="input" placeholder="UPI ID" value="medinest@upi" />
+        <input type="text" id="s-upi" class="input" placeholder="UPI ID" value="arghade4102h@slc" />
         <label style="display:flex; gap:8px; align-items:center; font-size:13px;"><input type="checkbox" id="s-maint" /> Enable Public Maintenance Mode</label>
         <button type="submit" class="btn btn-primary btn-sm">Save Settings</button>
       </form>

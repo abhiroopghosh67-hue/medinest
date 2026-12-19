@@ -73,6 +73,30 @@ const ADMIN_PERMISSIONS = [
   'prescriptions',
 ];
 
+function AnimatedCounter({ value = 0, prefix = '' }) {
+  const [display, setDisplay] = useState(0);
+  useEffect(() => {
+    const target = Number(value || 0);
+    const start = performance.now();
+    const duration = 650;
+    let rafId;
+    const step = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(target * eased));
+      if (progress < 1) rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [value]);
+  return (
+    <span>
+      {prefix}
+      {display.toLocaleString('en-IN')}
+    </span>
+  );
+}
+
 export function AdminPanel() {
   const { hasAdminPermission, userRecord } = useAuth();
   const { refreshPublicCatalog, notify } = useApp();
@@ -402,7 +426,9 @@ export function AdminPanel() {
                 ].map((c) => (
                   <div key={c.label} className="card-surface p-4">
                     <p className="text-xs font-semibold text-ink-muted">{c.label}</p>
-                    <p className="mt-2 text-2xl font-extrabold text-ink">{c.val}</p>
+                    <p className="mt-2 text-2xl font-extrabold text-primary-deep">
+                      <AnimatedCounter value={c.val} />
+                    </p>
                   </div>
                 ))}
               </div>

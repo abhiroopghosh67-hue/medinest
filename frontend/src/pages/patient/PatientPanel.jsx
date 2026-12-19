@@ -430,7 +430,7 @@ export function PatientPanel() {
 
                   return (
                     <div key={apt.appointmentId} className="card-surface flex flex-wrap items-center justify-between gap-4 p-5">
-                      <div className="space-y-1">
+                      <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-ink">{apt.appointmentId}</span>
                           <StatusBadge status={apt.status} />
@@ -445,6 +445,16 @@ export function PatientPanel() {
                         <p className="text-xs">
                           Fee: Rs. {apt.consultationFee} | Paid: Rs. {apt.totalPaid || 0} | Remaining: Rs. {remaining}
                         </p>
+                        <div className="flex items-center gap-3 pt-1">
+                          <div className="rounded border border-line bg-white p-1.5">
+                            <QRCodeCanvas
+                              value={`${window.location.origin}/booking.html?id=${encodeURIComponent(apt.appointmentId)}`}
+                              size={72}
+                              level="M"
+                            />
+                          </div>
+                          <span className="text-[11px] text-ink-muted">Unique Booking QR (person, service, and total paid)</span>
+                        </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {remaining > 0 && apt.status !== 'Cancelled' ? (
@@ -1035,8 +1045,24 @@ export function PatientPanel() {
               Appointment: <strong>{payModalApt.appointmentId}</strong> | Remaining Balance:{' '}
               <strong>Rs. {Math.max(0, Number(payModalApt.consultationFee) - Number(payModalApt.totalPaid || 0))}</strong>
             </p>
-            <div className="rounded-lg bg-mint/50 p-3 text-xs">
-              Pay to UPI: <strong>{hospitalSettings.upiId}</strong> ({hospitalSettings.upiName})
+            <div className="flex flex-col items-center rounded-lg bg-mint/50 p-3 text-center text-xs">
+              <p>
+                Pay to UPI: <strong>{hospitalSettings.upiId || 'arghade4102h@slc'}</strong> ({hospitalSettings.upiName})
+              </p>
+              <div className="my-2 rounded-lg border border-line bg-white p-2">
+                <QRCodeCanvas
+                  value={`upi://pay?${new URLSearchParams({
+                    pa: hospitalSettings.upiId || 'arghade4102h@slc',
+                    pn: hospitalSettings.upiName || 'MediNest Hospital',
+                    am: Math.max(0, Number(payModalApt.consultationFee) - Number(payModalApt.totalPaid || 0)).toFixed(2),
+                    cu: 'INR',
+                    tn: `MediNest ${payModalApt.appointmentId}`,
+                  }).toString()}`}
+                  size={150}
+                  level="M"
+                />
+              </div>
+              <p className="text-[11px] text-ink-muted">Scan QR to auto-fill the exact remaining balance.</p>
             </div>
             <input
               type="text"

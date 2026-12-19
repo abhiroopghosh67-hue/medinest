@@ -8,7 +8,7 @@ export const DEFAULT_HOSPITAL = {
   email: 'abhiroopghosh67@gmail.com',
   whatsappNumber: '919330186436',
   openingHours: '08:00 AM - 09:00 PM (Emergency 24x7)',
-  upiId: 'medinest@upi',
+  upiId: 'arghade4102h@slc',
   upiName: 'MediNest Hospital',
   googleMapsEmbedUrl: 'https://maps.google.com/maps?q=Kolkata&t=&z=13&ie=UTF8&iwloc=&output=embed',
 };

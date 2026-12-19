@@ -16,6 +16,7 @@ import {
 import { STARTER_DOCTORS, DEFAULT_HOSPITAL } from '../../js/catalog-data.js';
 import { generateDailySlots } from '../../js/slot-engine.js';
 import { esc } from '../../js/imgbb-parser.js';
+import { buildUpiUri, renderQrCanvas, HOSPITAL_UPI_ID } from '../../js/upi-qr.js';
 
 const doctorId = document.body.getAttribute('data-doctor-id') || new URLSearchParams(window.location.search).get('id');
 const $ = (id) => document.getElementById(id);
@@ -181,9 +182,23 @@ async function initProfilePage() {
 
     $('payment-box').classList.remove('hidden');
     $('pay-apt-id').textContent = appointmentId;
-    $('pay-upi-id').textContent = DEFAULT_HOSPITAL.upiId;
+    $('pay-upi-id').textContent = HOSPITAL_UPI_ID;
     $('pay-amt').textContent = `50% Advance: Rs. ${adv} | 100% Full: Rs. ${fee}`;
-    showToast(`Slot reserved for 1 hour (${appointmentId}). Submit UTR below.`, 'success');
+
+    const bookingPassUrl = `${window.location.origin}${window.location.pathname.replace(/\/doctor\/[^/]+\/.*$/, '')}/booking.html?id=${encodeURIComponent(appointmentId)}`;
+    const updatePaymentQr = async () => {
+      const stage = $('pay-stage').value;
+      const amount = stage === 'full_100' ? fee : adv;
+      const upiUri = buildUpiUri({ upiId: HOSPITAL_UPI_ID, amount, note: `MediNest ${appointmentId}` });
+      const qrAmtLabel = $('pay-qr-amount-lbl');
+      if (qrAmtLabel) qrAmtLabel.textContent = `Rs. ${amount} (${stage === 'full_100' ? '100% Full Payment' : '50% Advance'})`;
+      await renderQrCanvas($('upi-qr-canvas'), upiUri, 185);
+      await renderQrCanvas($('booking-qr-canvas'), bookingPassUrl, 165);
+    };
+    $('pay-stage').addEventListener('change', updatePaymentQr);
+    await updatePaymentQr();
+
+    showToast(`Slot reserved for 1 hour (${appointmentId}). Scan UPI QR or submit UTR.`, 'success');
 
     $('utr-form').onsubmit = async (e) => {
       e.preventDefault();

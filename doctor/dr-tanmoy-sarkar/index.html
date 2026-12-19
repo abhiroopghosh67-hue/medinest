@@ -53,14 +53,27 @@
 
       <div id="payment-box" class="card hidden" style="border-color:var(--mn-mint-strong);">
         <h3 style="font-size:18px;">Complete UPI Payment for <span id="pay-apt-id"></span></h3>
-        <p style="font-size:13px; margin-top:6px;">Hospital UPI ID: <strong id="pay-upi-id"></strong> | <span id="pay-amt"></span></p>
-        <form id="utr-form" style="margin-top:14px; display:flex; flex-direction:column; gap:10px; max-width:460px;">
-          <select id="pay-stage" class="input">
+        <p style="font-size:13px; margin-top:6px;">Hospital UPI ID: <strong id="pay-upi-id">arghade4102h@slc</strong> | <span id="pay-amt"></span></p>
+        <div class="grid-2" style="margin-top:16px; align-items:start;">
+          <div style="text-align:center; background:var(--mn-canvas); padding:14px; border-radius:8px; border:1px solid var(--mn-border);">
+            <p class="label">Scan UPI QR (Auto-fills Exact Amount)</p>
+            <canvas id="upi-qr-canvas" style="margin:8px auto; display:block;"></canvas>
+            <p id="pay-qr-amount-lbl" style="font-size:13px; font-weight:800; color:var(--mn-primary-deep);"></p>
+            <p style="font-size:11px; color:var(--mn-muted); margin-top:4px;">Paying to arghade4102h@slc</p>
+          </div>
+          <div style="text-align:center; background:var(--mn-canvas); padding:14px; border-radius:8px; border:1px solid var(--mn-border);">
+            <p class="label">Your Unique Booking QR Pass</p>
+            <canvas id="booking-qr-canvas" style="margin:8px auto; display:block;"></canvas>
+            <p style="font-size:11px; color:var(--mn-muted);">Scan to view patient, selected service, and paid total</p>
+          </div>
+        </div>
+        <form id="utr-form" style="margin-top:16px; display:flex; flex-direction:column; gap:10px; max-width:460px;">
+          <select id="pay-stage" class="input" data-tip="Choose 50% advance or 100% full fee">
             <option value="advance_50">Pay 50% Advance (Secures Booking)</option>
             <option value="full_100">Pay 100% Full Fee (Unlocks Live Queue Position)</option>
           </select>
           <input type="text" id="utr-input" class="input" placeholder="Enter UPI UTR / Transaction Reference Number" required />
-          <button type="submit" class="btn btn-primary btn-sm">Submit Payment Reference</button>
+          <button type="submit" class="btn btn-primary btn-sm" data-tip="Submit UTR for Admin payment verification">Submit Payment Reference</button>
         </form>
       </div>
     </main>
@@ -68,3 +81,4 @@
     <script type="module" src="../js/doctor-profile.js"></script>
   </body>
 </html>
+

@@ -18,6 +18,7 @@ import { STARTER_DEPARTMENTS, STARTER_DOCTORS, doctorSlug } from '../../js/catal
 import { esc } from '../../js/imgbb-parser.js';
 import { applySavedA11y, toggleLargeText, toggleHighContrast, getLang, setLang } from '../../js/i18n.js';
 import { downloadInvoicePdf, downloadPrescriptionPdf } from '../../js/pdf-utils.js';
+import { buildUpiUri, renderQrCanvas, HOSPITAL_UPI_ID } from '../../js/upi-qr.js';
 
 applySavedA11y();
 const $ = (id) => document.getElementById(id);
@@ -131,33 +132,69 @@ async function renderView() {
       ? state.appointments
           .map((a) => {
             const rem = Math.max(0, Number(a.consultationFee) - Number(a.totalPaid || 0));
-            return `<div class="card" style="margin-bottom:10px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center;">
-              <div>
-                <strong>${esc(a.appointmentId)} - ${esc(a.doctorName)}</strong>
-                <p style="font-size:12px; color:var(--mn-muted);">${esc(a.date)} | ${esc(a.slotLabel)} | Paid: Rs. ${a.totalPaid || 0} / Rs. ${a.consultationFee}</p>
+            return `<div class="card" style="margin-bottom:12px;">
+              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; align-items:center;">
+                <div>
+                  <strong>${esc(a.appointmentId)} - ${esc(a.doctorName)}</strong>
+                  <p style="font-size:12px; color:var(--mn-muted);">Booked For: ${esc(a.patientSnapshot?.fullName || a.patientName)} | Service: ${esc(a.departmentName || 'Consultation')}</p>
+                  <p style="font-size:12px; color:var(--mn-muted);">${esc(a.date)} | ${esc(a.slotLabel)} | Paid: Rs. ${a.totalPaid || 0} / Rs. ${a.consultationFee}</p>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <span class="badge">${esc(a.status)}</span>
+                  <span class="badge ${a.fullPaymentVerified ? 'badge-success' : 'badge-warn'}">${esc(a.paymentStatus)}</span>
+                  <a href="../booking.html?id=${encodeURIComponent(a.appointmentId)}" target="_blank" class="btn btn-secondary btn-sm" data-tip="Open unique booking pass">Booking Pass</a>
+                  ${rem > 0 && a.status !== 'Cancelled' ? `<button type="button" data-pay-apt="${esc(a.appointmentId)}" data-rem="${rem}" class="btn btn-primary btn-sm" data-tip="Generate UPI QR for remaining Rs. ${rem}">Pay Balance Rs. ${rem}</button>` : ''}
+                </div>
               </div>
-              <div style="display:flex; gap:8px; align-items:center;">
-                <span class="badge">${esc(a.status)}</span>
-                <span class="badge ${a.fullPaymentVerified ? 'badge-success' : 'badge-warn'}">${esc(a.paymentStatus)}</span>
-                ${rem > 0 && a.status !== 'Cancelled' ? `<button type="button" data-pay-apt="${esc(a.appointmentId)}" data-rem="${rem}" class="btn btn-primary btn-sm">Pay Balance Rs. ${rem}</button>` : ''}
+              <div style="margin-top:12px; display:flex; align-items:center; gap:14px; background:var(--mn-canvas); padding:10px; border-radius:8px; border:1px solid var(--mn-border);">
+                <canvas data-apt-qr="${esc(a.appointmentId)}"></canvas>
+                <div style="font-size:12px; color:var(--mn-muted);">
+                  <p style="font-weight:700; color:var(--mn-ink);">Unique Booking QR</p>
+                  <p>Scan to view person, selected service, and total paid (Rs. ${a.totalPaid || 0}).</p>
+                </div>
               </div>
             </div>`;
           })
-          .join('')
+          .join('') +
+        `<div id="pat-upi-modal" class="card hidden" style="margin-top:16px; border-color:var(--mn-mint-strong); max-width:460px;">
+          <h3 style="font-size:17px;">Scan Hospital UPI QR (<span id="pm-apt-id"></span>)</h3>
+          <p style="font-size:12px; color:var(--mn-muted); margin-top:4px;">UPI ID: <strong>${HOSPITAL_UPI_ID}</strong> | Amount Due: <strong id="pm-amt"></strong></p>
+          <canvas id="pm-upi-canvas" style="margin:12px auto; display:block;"></canvas>
+          <form id="pm-utr-form" style="display:flex; flex-direction:column; gap:8px;">
+            <input type="text" id="pm-utr-input" class="input" placeholder="Enter 12-digit UTR after scanning" required />
+            <button type="submit" class="btn btn-primary btn-sm" data-tip="Submit UTR for Admin verification">Submit Payment Reference</button>
+          </form>
+        </div>`
       : '<div class="card">No appointments booked yet.</div>';
+
+    for (const a of state.appointments) {
+      const c = root.querySelector(`canvas[data-apt-qr="${a.appointmentId}"]`);
+      const bookingUrl = `${window.location.origin}${window.location.pathname.replace(/\/patient\/.*$/, '')}/booking.html?id=${encodeURIComponent(a.appointmentId)}`;
+      await renderQrCanvas(c, bookingUrl, 96);
+    }
 
     root.querySelectorAll('[data-pay-apt]').forEach((b) =>
       b.addEventListener('click', async () => {
         const aptId = b.getAttribute('data-pay-apt');
         const rem = Number(b.getAttribute('data-rem'));
-        const utr = window.prompt(`Submit UPI UTR reference for remaining Rs. ${rem} (UPI: medinest@upi):`);
-        if (!utr || utr.trim().length < 4) return;
-        const paymentId = makeRecordId('PAY');
-        await setDoc(doc(db, 'payments', paymentId), {
-          paymentId, appointmentId: aptId, patientId: patient.patientId, patientUid: auth.currentUser.uid,
-          stage: 'balance_50', amount: rem, method: 'UPI_MANUAL', utrNumber: utr.trim(), status: 'Pending Verification', createdAt: new Date().toISOString(),
-        });
-        showToast('Remaining payment UTR submitted for Admin verification.', 'success');
+        const modal = $('pat-upi-modal');
+        modal.classList.remove('hidden');
+        $('pm-apt-id').textContent = aptId;
+        $('pm-amt').textContent = `Rs. ${rem}`;
+        await renderQrCanvas($('pm-upi-canvas'), buildUpiUri({ upiId: HOSPITAL_UPI_ID, amount: rem, note: `MediNest ${aptId}` }), 180);
+        modal.scrollIntoView({ behavior: 'smooth' });
+
+        $('pm-utr-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const paymentId = makeRecordId('PAY');
+          await setDoc(doc(db, 'payments', paymentId), {
+            paymentId, appointmentId: aptId, patientId: patient.patientId, patientUid: auth.currentUser.uid,
+            stage: 'balance_50', amount: rem, method: 'UPI_MANUAL', utrNumber: $('pm-utr-input').value.trim(),
+            status: 'Pending Verification', createdAt: new Date().toISOString(),
+          });
+          showToast('Payment UTR submitted for Admin verification.', 'success');
+          modal.classList.add('hidden');
+        };
       })
     );
     return;

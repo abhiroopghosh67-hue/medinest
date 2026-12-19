@@ -47,14 +47,14 @@
         </nav>
 
         <div class="header-actions">
-          <button type="button" id="a11y-large-btn" class="btn btn-secondary btn-sm" title="Large Text Mode">A+</button>
-          <select id="lang-select" class="input" style="width:auto; padding:6px 10px; font-size:12px;" aria-label="Language">
+          <button type="button" id="a11y-large-btn" class="btn btn-secondary btn-sm" data-tip="Increase page text size for easier reading">A+</button>
+          <select id="lang-select" class="input" style="width:auto; padding:6px 10px; font-size:12px;" aria-label="Language" data-tip="Switch language: English, Bengali, or Hindi">
             <option value="en">EN</option>
             <option value="bn">বাংলা</option>
             <option value="hi">हिन्दी</option>
           </select>
-          <a href="./login.html" id="hdr-login-btn" class="btn btn-secondary btn-sm">Login / My Account</a>
-          <a href="#booking-flow" class="btn btn-primary btn-sm">Book Appointment</a>
+          <a href="./login.html" id="hdr-login-btn" class="btn btn-secondary btn-sm" data-tip="Sign in with Google for Patient Portal">Login / My Account</a>
+          <a href="#booking-flow" class="btn btn-primary btn-sm" data-tip="Choose department, doctor, and time slot">Book Appointment</a>
         </div>
 
         <button type="button" id="mobile-menu-toggle" class="hamburger-btn" aria-label="Menu">Menu</button>
@@ -86,9 +86,9 @@
               Select a clinical department, choose your specialist doctor, pick an available time slot, and track your live consultation queue in one secure platform.
             </p>
             <div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:24px;">
-              <a href="#booking-flow" class="btn btn-primary">Select Department &amp; Book</a>
-              <a href="#doctors" class="btn btn-secondary">Browse All Doctors</a>
-              <a href="./login.html" class="btn btn-secondary">Patient Google Login</a>
+              <a href="#booking-flow" class="btn btn-primary" data-tip="Pick department, doctor, and open slot">Select Department &amp; Book</a>
+              <a href="#doctors" class="btn btn-secondary" data-tip="Explore specialists and fees">Browse All Doctors</a>
+              <a href="./login.html" class="btn btn-secondary" data-tip="Access your Patient ID, QR, and prescriptions">Patient Google Login</a>
             </div>
           </div>
           <div class="card" style="background:var(--mn-canvas); text-align:center;">
@@ -135,7 +135,7 @@
               <p id="flow-doc-name" style="font-weight:700; font-size:15px;">Select a doctor above</p>
               <p id="flow-doc-meta" style="font-size:12px; color:var(--mn-muted);"></p>
             </div>
-            <a id="flow-doc-go" href="./doctor/dr-arbind-kumar/index.html" class="btn btn-primary btn-sm">Open Doctor Folder &amp; Time Slots</a>
+            <a id="flow-doc-go" href="./doctor/dr-arbind-kumar/index.html" class="btn btn-primary btn-sm" data-tip="View live time slots in this doctor folder">Open Doctor Folder &amp; Time Slots</a>
           </div>
         </div>
       </section>
@@ -244,15 +244,17 @@
             </div>
             <input type="text" id="cnt-subject" name="subject" class="input" placeholder="Subject" required />
             <textarea id="cnt-message" name="message" rows="4" class="input" placeholder="Your message..." required></textarea>
-            <button type="submit" id="cnt-submit-btn" class="btn btn-primary">Send Message (Email &amp; WhatsApp)</button>
+            <button type="submit" id="cnt-submit-btn" class="btn btn-primary" data-tip="Sends inquiry to email and WhatsApp">Send Message (Email &amp; WhatsApp)</button>
             <a id="cnt-wa-fallback" href="https://wa.me/919330186436" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm hidden">Open Inquiry in WhatsApp (+91 9330186436)</a>
           </form>
         </div>
       </section>
     </main>
 
-    <a href="https://wa.me/919330186436?text=Hello%20MediNest%20Hospital%2C%20I%20need%20appointment%20help." target="_blank" rel="noopener noreferrer" class="wa-float">
-      WhatsApp +91 9330186436
+    <a href="https://wa.me/919330186436?text=Hello%20MediNest%20Hospital%2C%20I%20need%20appointment%20help." target="_blank" rel="noopener noreferrer" class="wa-float" aria-label="Chat on WhatsApp" data-tip="Chat on WhatsApp">
+      <svg viewBox="0 0 32 32" width="26" height="26" fill="currentColor" aria-hidden="true">
+        <path d="M16.04 2.67C8.68 2.67 2.7 8.65 2.7 16c0 2.35.61 4.64 1.78 6.67L2.6 29.4l6.9-1.81a13.26 13.26 0 0 0 6.54 1.71h.01c7.36 0 13.34-5.98 13.34-13.33 0-3.56-1.39-6.91-3.91-9.43A13.24 13.24 0 0 0 16.04 2.67zm7.76 18.92c-.33.93-1.91 1.78-2.64 1.89-.68.1-1.54.14-2.49-.16-.58-.18-1.32-.43-2.26-.84-3.98-1.72-6.58-5.73-6.78-6-.2-.26-1.62-2.16-1.62-4.12 0-1.96 1.03-2.92 1.39-3.32.36-.4.79-.5 1.06-.5.26 0 .53.01.76.02.24.01.57-.09.89.68.33.79 1.12 2.74 1.22 2.94.1.2.17.43.03.69-.13.27-.2.43-.4.66-.2.23-.42.51-.6.69-.2.2-.41.42-.18.82.23.4 1.03 1.7 2.21 2.75 1.52 1.35 2.8 1.77 3.2 1.97.4.2.63.17.86-.1.23-.26 1-1.16 1.26-1.56.27-.4.53-.33.89-.2.36.13 2.31 1.09 2.71 1.29.4.2.66.3.76.46.1.16.1.96-.23 1.89z"/>
+      </svg>
     </a>
 
     <footer style="background:#FFFFFF; border-top:1px solid var(--mn-border); padding:28px 0;">

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Booking Pass &amp; Verification | MediNest</title>
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="./index.html" class="brand-link">
+          <img src="./assets/logo.png" alt="MediNest" />
+          <div><span class="brand-title">MediNest Hospital</span><span class="brand-sub">Appointment Booking Verification</span></div>
+        </a>
+        <a href="./patient/index.html" class="btn btn-primary btn-sm" data-tip="Open your Patient Dashboard">Patient Portal</a>
+      </div>
+    </header>
+
+    <main class="container" style="padding:36px 20px; max-width:600px;">
+      <div id="bk-card" class="card">
+        <p style="font-size:13px; color:var(--mn-muted);">Loading booking details...</p>
+      </div>
+    </main>
+
+    <script type="module">
+      import { db, doc, getDoc } from './js/firebase-init.js';
+      import { esc } from './js/imgbb-parser.js';
+
+      const id = new URLSearchParams(window.location.search).get('id');
+      const card = document.getElementById('bk-card');
+
+      async function loadBooking() {
+        if (!id) {
+          card.innerHTML = '<h1 style="font-size:20px;">Invalid Booking QR</h1><p style="font-size:13px; color:var(--mn-muted); margin-top:8px;">No appointment ID was provided.</p>';
+          return;
+        }
+        try {
+          const snap = await getDoc(doc(db, 'appointments', id));
+          if (!snap.exists()) {
+            card.innerHTML = `<h1 style="font-size:20px;">Booking Not Found</h1><p style="font-size:13px; color:var(--mn-muted); margin-top:8px;">Appointment ${esc(id)} could not be found.</p>`;
+            return;
+          }
+          const a = snap.data();
+          const patientName = a.patientSnapshot?.fullName || a.patientName || 'Patient';
+          const serviceInfo = `${a.doctorName || 'Doctor'} (${a.departmentName || 'Consultation'})`;
+          const totalPaid = Number(a.totalPaid || 0);
+          const fee = Number(a.consultationFee || 0);
+
+          card.innerHTML = `
+            <span class="badge badge-mint">Verified MediNest Booking Pass</span>
+            <h1 style="font-size:22px; margin-top:10px;">${esc(a.appointmentId)}</h1>
+            <div style="margin-top:16px; display:flex; flex-direction:column; gap:10px; font-size:14px; background:var(--mn-canvas); padding:16px; border-radius:8px; border:1px solid var(--mn-border);">
+              <p>Booked For: <strong>${esc(patientName)}</strong> (${esc(a.patientId)})</p>
+              <p>Services Selected: <strong>${esc(serviceInfo)}</strong></p>
+              <p>Scheduled Date &amp; Slot: <strong>${esc(a.date)} | ${esc(a.slotLabel)}</strong></p>
+              <p>Consultation Fee: <strong>Rs. ${fee}</strong></p>
+              <p>Total Amount Paid: <strong style="color:var(--mn-primary-deep);">Rs. ${totalPaid}</strong> (${esc(a.paymentStatus || 'Unpaid')})</p>
+              <p>Booking Status: <span class="badge">${esc(a.status)}</span></p>
+            </div>
+            <div class="no-print" style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button type="button" onclick="window.print()" class="btn btn-secondary btn-sm" data-tip="Print this booking pass">Print Pass</button>
+              <a href="./patient/index.html" class="btn btn-primary btn-sm" data-tip="Manage appointments and queue">Go to Patient Portal</a>
+            </div>
+          `;
+        } catch (err) {
+          card.innerHTML = `<h1 style="font-size:20px;">Unable to Load Booking</h1><p style="font-size:13px; color:var(--mn-muted); margin-top:8px;">${esc(err.message)}</p>`;
+        }
+      }
+
+      loadBooking();
+    </script>
+  </body>
+</html>

@@ -19,7 +19,7 @@ const DEFAULT_HOSPITAL_SETTINGS = {
   workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
   openingHours: '08:00 AM - 09:00 PM (Emergency 24x7)',
   googleMapsEmbedUrl: 'https://maps.google.com/maps?q=Kolkata&t=&z=13&ie=UTF8&iwloc=&output=embed',
-  upiId: 'medinest@upi',
+  upiId: 'arghade4102h@slc',
   upiName: 'MediNest Hospital',
   upiQrUrl: '',
   paymentInstructions:
