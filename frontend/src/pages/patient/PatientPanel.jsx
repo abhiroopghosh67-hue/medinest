@@ -257,6 +257,65 @@ export function PatientPanel() {
   const patient = dashData?.patient;
   const stats = dashData?.stats || {};
 
+  const nonCancelledApts = appointments.filter((a) => a.status !== 'Cancelled');
+  const scheduledApts = appointments.filter((a) => !['Completed', 'Cancelled'].includes(a.status));
+  const completedApts = appointments.filter((a) => a.status === 'Completed');
+  const cancelledApts = appointments.filter((a) => a.status === 'Cancelled');
+  const allPayments = billingData.payments || [];
+  const verifiedPays = allPayments.filter((p) => ['Verified', 'Paid', 'Succeeded', 'Completed'].includes(p.status));
+  const pendingPays = allPayments.filter((p) => ['Pending Verification', 'Pending', 'Processing'].includes(p.status));
+  const cancelledPays = allPayments.filter((p) => ['Cancelled', 'Failed', 'Rejected', 'Refunded'].includes(p.status));
+
+  const aptPaidTotal = nonCancelledApts.reduce((s, a) => s + Number(a.totalPaid || 0), 0);
+  const aptFeeTotal = nonCancelledApts.reduce((s, a) => s + Number(a.consultationFee || 0), 0);
+  const labFeeTotal = labBookings.filter((b) => b.status !== 'Cancelled').reduce((s, b) => s + Number(b.price || 0), 0);
+  const verifiedPaySum = verifiedPays.reduce((s, p) => s + Number(p.amount || 0), 0);
+
+  const totalPayable = aptFeeTotal + labFeeTotal;
+  const totalPaidAmount = verifiedPays.length > 0 ? Math.max(verifiedPaySum, aptPaidTotal) : aptPaidTotal;
+  const paymentsMadeCount = verifiedPays.length > 0 ? verifiedPays.length : nonCancelledApts.filter((a) => Number(a.totalPaid || 0) > 0).length;
+  const paidPercentage = totalPayable > 0 ? Math.min(100, Math.round((totalPaidAmount / totalPayable) * 100)) : 0;
+
+  const cancelledAptIds = new Set(cancelledPays.map((p) => p.appointmentId).filter(Boolean));
+  const extraCancelledApts = cancelledApts.filter((a) => !cancelledAptIds.has(a.appointmentId));
+  const cancelledPaymentsCount = cancelledPays.length + extraCancelledApts.length;
+  const cancelledAmount = cancelledPays.reduce((s, p) => s + Number(p.amount || 0), 0)
+    + extraCancelledApts.reduce((s, a) => s + Number(a.totalPaid || 0), 0);
+
+  const renderPaymentBreakdownCard = () => (
+    <div className="card-surface p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-ink">Comprehensive Payment Summary</h2>
+        <StatusBadge status={paidPercentage === 100 ? 'Paid' : paidPercentage > 0 ? 'Pending' : 'Unpaid'} />
+      </div>
+      <div className="mb-4 h-2.5 w-full overflow-hidden rounded-lg border border-line bg-canvas">
+        <div className="h-full bg-success transition-all" style={{ width: `${paidPercentage}%` }} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border border-line bg-canvas p-3">
+          <p className="text-[11px] font-semibold uppercase text-ink-muted">Payments Made</p>
+          <p className="mt-1 text-xl font-bold text-ink">{paymentsMadeCount}</p>
+          <p className="text-[11px] text-ink-muted">{pendingPays.length} pending verification</p>
+        </div>
+        <div className="rounded-lg border border-line bg-canvas p-3">
+          <p className="text-[11px] font-semibold uppercase text-ink-muted">Total Amount Paid</p>
+          <p className="mt-1 text-xl font-bold text-success">Rs. {totalPaidAmount}</p>
+          <p className="text-[11px] text-ink-muted">Out of Rs. {totalPayable}</p>
+        </div>
+        <div className="rounded-lg border border-line bg-canvas p-3">
+          <p className="text-[11px] font-semibold uppercase text-ink-muted">Percentage Paid</p>
+          <p className="mt-1 text-xl font-bold text-ink">{paidPercentage}%</p>
+          <p className="text-[11px] text-ink-muted">Remaining: Rs. {Math.max(0, totalPayable - totalPaidAmount)}</p>
+        </div>
+        <div className="rounded-lg border border-line bg-canvas p-3">
+          <p className="text-[11px] font-semibold uppercase text-ink-muted">Cancelled Payments</p>
+          <p className={`mt-1 text-xl font-bold ${cancelledPaymentsCount > 0 ? 'text-danger' : 'text-ink'}`}>{cancelledPaymentsCount}</p>
+          <p className="text-[11px] text-ink-muted">Cancelled value: Rs. {cancelledAmount}</p>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <DashboardShell
       title={navItems.find((i) => i.id === activeTab)?.label || 'Patient Portal'}
@@ -275,12 +334,12 @@ export function PatientPanel() {
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 {[
-                  { label: 'Total Appointments', val: stats.totalAppointments || 0 },
-                  { label: 'Upcoming', val: stats.upcomingAppointments || 0 },
-                  { label: 'Completed', val: stats.completedConsultations || 0 },
-                  { label: 'Pending Payments', val: stats.pendingPayments || 0 },
-                  { label: 'Prescriptions', val: stats.activePrescriptions || 0 },
-                  { label: 'Lab Reports', val: stats.availableReports || 0 },
+                  { label: 'Total Appointments', val: stats.totalAppointments ?? appointments.length ?? 0 },
+                  { label: 'Scheduled / Upcoming', val: stats.upcomingAppointments ?? scheduledApts.length ?? 0 },
+                  { label: 'Lab Tests', val: labBookings.length ?? 0 },
+                  { label: 'Lab Reports Ready', val: stats.availableReports ?? (historyData.labReports || []).length ?? 0 },
+                  { label: 'Payments Made', val: paymentsMadeCount },
+                  { label: 'Cancelled Payments', val: cancelledPaymentsCount },
                 ].map((c) => (
                   <div key={c.label} className="card-surface p-4">
                     <p className="text-xs font-semibold text-ink-muted">{c.label}</p>
@@ -289,15 +348,20 @@ export function PatientPanel() {
                 ))}
               </div>
 
+              {renderPaymentBreakdownCard()}
+
               <div className="flex flex-wrap gap-3">
-                <button type="button" onClick={() => switchTab('book')} className="btn-primary text-xs">
+                <button type="button" onClick={() => switchTab('profile')} className="btn-primary text-xs">
+                  My 360 Profile
+                </button>
+                <button type="button" onClick={() => switchTab('book')} className="btn-secondary text-xs">
                   Book Appointment
                 </button>
                 <button type="button" onClick={() => switchTab('queue')} className="btn-secondary text-xs">
                   Live Queue Status
                 </button>
                 <button type="button" onClick={() => switchTab('prescriptions')} className="btn-secondary text-xs">
-                  View Prescriptions
+                  Prescriptions ({stats.activePrescriptions ?? (historyData.prescriptions || []).length ?? 0})
                 </button>
                 <button type="button" onClick={() => switchTab('qr')} className="btn-secondary text-xs">
                   My QR Code
@@ -322,7 +386,7 @@ export function PatientPanel() {
                       </p>
                     </div>
                   ) : (
-                    <p className="mt-3 text-sm text-ink-muted">No upcoming appointments scheduled.</p>
+                    <p className="mt-3 text-sm text-ink-muted">Scheduled appointments: <strong>0</strong> (none booked yet).</p>
                   )}
                 </div>
 
@@ -346,12 +410,8 @@ export function PatientPanel() {
           )}
 
           {activeTab === 'profile' && (() => {
-            const upcomingApts = appointments.filter((a) => !['Completed', 'Cancelled'].includes(a.status));
-            const completedApts = appointments.filter((a) => a.status === 'Completed');
             const pendingLabReqs = labBookings.filter((b) => !['Completed', 'Cancelled'].includes(b.status));
             const readyReports = historyData.labReports || [];
-            const paidInvoices = (billingData.invoices || []).filter((i) => i.status === 'Paid');
-            const pendingInvoices = (billingData.invoices || []).filter((i) => i.status !== 'Paid' && i.status !== 'Refunded');
             const openComplaints = complaints.filter((c) => !['Resolved', 'Closed'].includes(c.status));
             return (
               <div className="space-y-5">
@@ -361,6 +421,9 @@ export function PatientPanel() {
                       <h2 className="text-lg font-bold text-ink">{patient?.fullName || 'My Patient Profile'}</h2>
                       <p className="text-xs text-ink-muted">
                         Patient ID: <strong>{patient?.patientId}</strong> | Email: <strong>{patient?.authEmail || userRecord?.email}</strong> | Mobile: <strong>{patient?.mobile || 'Not set'}</strong>
+                      </p>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        Blood Group: <strong>{patient?.bloodGroup || 'Not set'}</strong> | Gender: <strong>{patient?.gender || 'Not set'}</strong> | Emergency Contact: <strong>{patient?.emergencyContact || 'Not set'}</strong>
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -373,34 +436,36 @@ export function PatientPanel() {
                     <div className="rounded-lg border border-line bg-canvas p-3">
                       <p className="text-[11px] font-semibold uppercase text-ink-muted">Total Bookings</p>
                       <p className="mt-1 text-2xl font-bold text-ink">{appointments.length}</p>
-                      <p className="text-[11px] text-ink-muted">{upcomingApts.length} upcoming | {completedApts.length} completed</p>
+                      <p className="text-[11px] text-ink-muted">{scheduledApts.length} scheduled | {completedApts.length} completed | {cancelledApts.length} cancelled</p>
                     </div>
                     <div className="rounded-lg border border-line bg-canvas p-3">
-                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Lab Reports & Requests</p>
-                      <p className="mt-1 text-2xl font-bold text-ink">{readyReports.length} Ready</p>
-                      <p className="text-[11px] text-ink-muted">{pendingLabReqs.length} pending in lab</p>
+                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Lab Tests & Reports</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{labBookings.length}</p>
+                      <p className="text-[11px] text-ink-muted">{pendingLabReqs.length} pending | {readyReports.length} reports ready</p>
                     </div>
                     <div className="rounded-lg border border-line bg-canvas p-3">
-                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Payments Status</p>
-                      <p className="mt-1 text-2xl font-bold text-ink">{paidInvoices.length} Paid</p>
-                      <p className="text-[11px] text-ink-muted">{pendingInvoices.length} pending payment(s)</p>
+                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Payments ({paidPercentage}%)</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{paymentsMadeCount} Paid</p>
+                      <p className="text-[11px] text-ink-muted">Rs. {totalPaidAmount} paid | {cancelledPaymentsCount} cancelled</p>
                     </div>
                     <div className="rounded-lg border border-line bg-canvas p-3">
                       <p className="text-[11px] font-semibold uppercase text-ink-muted">Prescriptions & Requests</p>
-                      <p className="mt-1 text-2xl font-bold text-ink">{(historyData.prescriptions || []).length} Rx</p>
-                      <p className="text-[11px] text-ink-muted">{openComplaints.length} open request(s)</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{(historyData.prescriptions || []).length}</p>
+                      <p className="text-[11px] text-ink-muted">{openComplaints.length} pending request(s)</p>
                     </div>
                   </div>
                 </div>
 
+                {renderPaymentBreakdownCard()}
+
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div className="card-surface p-5">
                     <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-ink">My Appointments & Schedule</h3>
+                      <h3 className="text-sm font-bold text-ink">My Appointments & Schedule ({appointments.length})</h3>
                       <button type="button" onClick={() => switchTab('appointments')} className="text-xs font-semibold text-primary hover:underline">Manage All</button>
                     </div>
                     {appointments.length === 0 ? (
-                      <p className="text-xs text-ink-muted">No appointments booked yet.</p>
+                      <p className="text-xs text-ink-muted">Appointments Scheduled: <strong>0</strong> (no bookings made yet).</p>
                     ) : (
                       <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
                         {appointments.map((apt) => (
@@ -410,10 +475,10 @@ export function PatientPanel() {
                               <StatusBadge status={apt.status} />
                             </div>
                             <p className="mt-1 text-ink-muted">
-                              {apt.departmentName} | Date: <strong>{apt.appointmentDate}</strong> at <strong>{apt.slotTime}</strong>
+                              {apt.departmentName} | Date: <strong>{apt.date || apt.appointmentDate}</strong> at <strong>{apt.slotLabel || apt.slotTime}</strong>
                             </p>
                             <p className="mt-0.5 text-ink-muted">
-                              Payment: <strong>{apt.paymentStatus || (Number(apt.totalPaid || 0) >= Number(apt.consultationFee || 0) ? 'Paid' : 'Pending')}</strong> ({apt.totalPaid || 0}/{apt.consultationFee || 0} INR)
+                              Payment: <strong>{apt.paymentStatus || (Number(apt.totalPaid || 0) >= Number(apt.consultationFee || 0) ? 'Paid' : 'Pending')}</strong> (Rs. {apt.totalPaid || 0} / Rs. {apt.consultationFee || 0})
                             </p>
                           </div>
                         ))}
@@ -423,11 +488,11 @@ export function PatientPanel() {
 
                   <div className="card-surface p-5">
                     <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-ink">Lab Reports & Pending Requests</h3>
+                      <h3 className="text-sm font-bold text-ink">Lab Tests ({labBookings.length}), Reports ({readyReports.length}) & Payments ({allPayments.length})</h3>
                       <button type="button" onClick={() => switchTab('lab')} className="text-xs font-semibold text-primary hover:underline">Open Lab Tab</button>
                     </div>
-                    {labBookings.length === 0 && readyReports.length === 0 && openComplaints.length === 0 ? (
-                      <p className="text-xs text-ink-muted">No lab tests, reports, or pending requests yet.</p>
+                    {labBookings.length === 0 && readyReports.length === 0 && allPayments.length === 0 && openComplaints.length === 0 ? (
+                      <p className="text-xs text-ink-muted">Lab Tests: <strong>0</strong> | Lab Reports: <strong>0</strong> | Payments: <strong>0</strong> | Pending Requests: <strong>0</strong>.</p>
                     ) : (
                       <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
                         {readyReports.map((rep) => (
@@ -449,6 +514,15 @@ export function PatientPanel() {
                               <StatusBadge status={lb.status} />
                             </div>
                             <p className="mt-1 text-ink-muted">Scheduled: {lb.scheduledDate} | {lb.homeSampleCollection ? 'Home Sample Collection' : 'Hospital Lab'}</p>
+                          </div>
+                        ))}
+                        {allPayments.map((p) => (
+                          <div key={p.paymentId} className="rounded-lg border border-line bg-canvas p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-ink">Payment {p.paymentId}</span>
+                              <StatusBadge status={p.status} />
+                            </div>
+                            <p className="mt-1 text-ink-muted">Amount: Rs. {Number(p.amount || 0)} | Method: {p.method || 'UPI'} | Apt: {p.appointmentId || 'N/A'}</p>
                           </div>
                         ))}
                         {openComplaints.map((c) => (

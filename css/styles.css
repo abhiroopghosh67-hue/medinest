@@ -370,6 +370,32 @@ table.mn-table td { border-bottom: 1px solid #F0F3F2; padding: 10px 8px; vertica
   background: var(--mn-card);
 }
 
+/* Floating Emergency SOS Dialer Button (Above WhatsApp) */
+.sos-float {
+  position: fixed;
+  bottom: 76px;
+  right: 18px;
+  z-index: 35;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: #DC2626;
+  color: #FFFFFF;
+  border: 1px solid #991B1B;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.34);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.sos-float:hover {
+  transform: translateY(-2px);
+  background: #B91C1C;
+}
+
 /* Floating WhatsApp Icon Button */
 .wa-float {
   position: fixed;
@@ -411,6 +437,6 @@ table.mn-table td { border-bottom: 1px solid #F0F3F2; padding: 10px 8px; vertica
 }
 
 @media print {
-  .no-print, .dash-sidebar, .dash-topbar, .wa-float { display: none !important; }
+  .no-print, .dash-sidebar, .dash-topbar, .wa-float, .sos-float { display: none !important; }
   body { background: #FFFFFF !important; }
 }

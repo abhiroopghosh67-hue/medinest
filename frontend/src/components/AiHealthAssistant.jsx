@@ -100,13 +100,13 @@ export function AiHealthAssistant({ embedded = false }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-16 right-5 z-30 flex items-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-bold text-primary-deep shadow-card hover:bg-mint"
+          className="fixed bottom-5 left-5 z-30 flex items-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-bold text-primary-deep shadow-card hover:bg-mint"
         >
           <Bot className="h-4 w-4" />
           <span>Hospital Assistant</span>
         </button>
       ) : (
-        <div className="fixed bottom-16 right-5 z-40 w-80 overflow-hidden rounded-xl border border-line bg-card shadow-card sm:w-96">
+        <div className="fixed bottom-5 left-5 z-40 w-80 overflow-hidden rounded-xl border border-line bg-card shadow-card sm:w-96">
           {panelBody}
         </div>
       )}

@@ -39,6 +39,7 @@ export function PublicLayout() {
     { to: '/contact', label: t('nav.contact') },
   ];
 
+  const emergencyDialHref = `tel:${String(hospitalSettings.emergencyPhone || hospitalSettings.phone || '+919330186436').replace(/[^\d+]/g, '')}`;
   const whatsappClean = String(hospitalSettings.whatsappNumber || '').replace(/[^\d]/g, '');
   const whatsappUrl = whatsappClean
     ? `https://wa.me/${whatsappClean}?text=${encodeURIComponent('Hello MediNest Hospital, I would like assistance with an appointment.')}`
@@ -178,6 +179,17 @@ export function PublicLayout() {
 
       {/* AI Healthcare Information Assistant */}
       <AiHealthAssistant />
+
+      {/* Emergency SOS Phone Dialer Button (Above WhatsApp) */}
+      <a
+        href={emergencyDialHref}
+        aria-label="Emergency SOS Call +91 9330186436"
+        title="Emergency SOS Call (+91 9330186436)"
+        className="fixed bottom-[76px] right-5 z-30 flex h-12 w-12 flex-col items-center justify-center rounded-xl border border-red-800 bg-red-600 text-white shadow-card transition-transform duration-150 hover:-translate-y-0.5 hover:bg-red-700 active:scale-95"
+      >
+        <PhoneCall className="h-4 w-4" aria-hidden="true" />
+        <span className="mt-0.5 text-[9px] font-extrabold leading-none tracking-wider">SOS</span>
+      </a>
 
       {/* WhatsApp Quick Support Button (Icon Only) */}
       {whatsappUrl ? (
