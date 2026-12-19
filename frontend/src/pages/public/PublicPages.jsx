@@ -15,6 +15,7 @@ import {
 import { useApp } from '../../contexts/AppContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { api, getApiError } from '../../services/api.js';
+import { generateLocalDoctorSlots } from '../../utils/slotEngine.js';
 import { EmptyState, PageLoader } from '../../components/Skeletons.jsx';
 
 export function AboutPage() {
@@ -55,19 +56,32 @@ export function DepartmentsPage() {
           </div>
         ) : (
           departments.map((d) => {
-            const count = doctors.filter((doc) => doc.departmentId === d.departmentId).length;
+            const deptDoctors = doctors.filter((doc) => doc.departmentId === d.departmentId || doc.departmentName === d.name);
             return (
               <div key={d.departmentId} className="card-surface flex flex-col justify-between p-6">
                 <div>
                   {d.imageUrl ? (
                     <img src={d.imageUrl} alt={d.name} className="mb-4 h-40 w-full rounded-lg object-cover" />
                   ) : null}
-                  <h2 className="text-xl font-bold text-ink">{d.name}</h2>
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="text-xl font-bold text-ink">{d.name}</h2>
+                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                      {d.status || 'active'}
+                    </span>
+                  </div>
                   <p className="mt-2 text-sm text-ink-muted">{d.description}</p>
-                  <p className="mt-3 text-xs text-ink-muted">Hours: {d.operatingHours || 'Standard Hospital Hours'}</p>
+                  <div className="mt-3 space-y-1 rounded-lg bg-canvas p-3 text-xs text-ink-muted">
+                    <p>Department Head: <strong className="text-ink">{d.departmentHead || 'To be assigned'}</strong></p>
+                    <p>Assigned Doctors: <strong className="text-ink">{deptDoctors.length > 0 ? deptDoctors.map((x) => x.name).join(', ') : 'Assigned via Admin'}</strong></p>
+                    {Array.isArray(d.availableServices) && d.availableServices.length > 0 ? (
+                      <p>Services: <strong className="text-ink">{d.availableServices.join(', ')}</strong></p>
+                    ) : null}
+                    <p>Hours: <strong className="text-ink">{d.operatingHours || 'Standard Hospital Hours'}</strong></p>
+                    <p>Contact: <strong className="text-ink">{d.contact || '+91 9330186436'}</strong></p>
+                  </div>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-                  <span className="text-xs font-semibold text-primary-deep">{count} Doctor(s)</span>
+                  <span className="text-xs font-semibold text-primary-deep">{deptDoctors.length} Doctor(s)</span>
                   <Link to={`/doctors?department=${d.departmentId}`} className="btn-primary px-3 py-1.5 text-xs">
                     Browse Doctors
                   </Link>
@@ -184,9 +198,13 @@ export function DoctorDetailsPage() {
     api
       .get(`/public/doctors/${doctorId}/slots?date=${selectedDate}`)
       .then(({ data }) => setSlotData(data))
-      .catch((err) => notify(getApiError(err, 'Unable to load slots.'), 'error'))
+      .catch(() => {
+        if (doctor) {
+          setSlotData(generateLocalDoctorSlots(doctor, selectedDate));
+        }
+      })
       .finally(() => setLoadingSlots(false));
-  }, [doctorId, selectedDate, notify]);
+  }, [doctorId, selectedDate, doctor]);
 
   if (!doctor) {
     return (

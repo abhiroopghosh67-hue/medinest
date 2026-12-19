@@ -33,9 +33,14 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
+import { collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { DashboardShell } from '../../layouts/DashboardShell.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useApp } from '../../contexts/AppContext.jsx';
+import { db as firestoreDb } from '../../config/firebase.js';
+import { STARTER_DEPARTMENTS, STARTER_DOCTORS } from '../../config/catalogSeedData.js';
+import { provisionAuthAndRoleViaFirestore } from '../../services/firebaseProvisioner.js';
+import { parseImgbbInput } from '../../services/imgbbParser.js';
 import { api, getApiError } from '../../services/api.js';
 import { StatusBadge } from '../../components/StatusBadge.jsx';
 import { CardGridSkeleton, EmptyState, ErrorState } from '../../components/Skeletons.jsx';
@@ -148,7 +153,57 @@ export function AdminPanel() {
         api.get('/admin/leaves').then((r) => setLeaves(r.data.leaves || [])).catch(() => {});
       }
     } catch (err) {
-      setError(getApiError(err, 'Unable to load Admin panel.'));
+      // Static Firestore fallback when Express API is not running
+      if (firestoreDb) {
+        try {
+          const [patS, docS, recS, admS, stfS, depS, svcS, aptS, payS] = await Promise.all([
+            getDocs(collection(firestoreDb, 'patients')),
+            getDocs(collection(firestoreDb, 'doctors')),
+            getDocs(collection(firestoreDb, 'receptionists')),
+            getDocs(collection(firestoreDb, 'admins')),
+            getDocs(collection(firestoreDb, 'staff')),
+            getDocs(collection(firestoreDb, 'departments')),
+            getDocs(collection(firestoreDb, 'services')),
+            getDocs(collection(firestoreDb, 'appointments')),
+            getDocs(collection(firestoreDb, 'payments')),
+          ]);
+          const pats = patS.docs.map((d) => d.data());
+          const docs = docS.docs.map((d) => d.data());
+          const recs = recS.docs.map((d) => d.data());
+          const adms = admS.docs.map((d) => d.data());
+          const stfs = stfS.docs.map((d) => d.data());
+          const deps = depS.docs.map((d) => d.data());
+          const svcs = svcS.docs.map((d) => d.data());
+          const apts = aptS.docs.map((d) => d.data());
+          const pays = payS.docs.map((d) => d.data());
+          setPatients(pats);
+          setDoctors(docs);
+          setStaff({ receptionists: recs, admins: adms, departmentStaff: stfs });
+          setDepartments(deps);
+          setServices(svcs);
+          setAppointments(apts);
+          setPayments(pays);
+          setDash({
+            stats: {
+              totalPatients: pats.length,
+              totalDoctors: docs.length,
+              totalReceptionists: recs.length,
+              totalAppointments: apts.length,
+              todayAppointments: apts.filter((a) => a.date === new Date().toISOString().slice(0, 10)).length,
+              pendingPayments: pays.filter((p) => p.status === 'Pending Verification').length,
+              totalRevenue: pays.filter((p) => p.status === 'Approved').reduce((s, p) => s + Number(p.amount || 0), 0),
+            },
+            charts: { dailyAppointments: [], revenueByDay: [] },
+            integrations: { email: { configured: false }, whatsapp: { message: 'Configure in backend/.env' } },
+          });
+          setLoading(false);
+          return;
+        } catch (fsErr) {
+          setError(fsErr.message || getApiError(err, 'Unable to load Admin panel.'));
+        }
+      } else {
+        setError(getApiError(err, 'Unable to load Admin panel.'));
+      }
     } finally {
       setLoading(false);
     }
@@ -184,8 +239,49 @@ export function AdminPanel() {
     ? Math.floor(60 / Number(docForm.consultationDurationMinutes))
     : 0;
 
+  const syncStarterCatalog = async () => {
+    if (!firestoreDb) {
+      notify('Firestore is not configured.', 'error');
+      return;
+    }
+    try {
+      const now = new Date().toISOString();
+      for (const dep of STARTER_DEPARTMENTS) {
+        await setDoc(doc(firestoreDb, 'departments', dep.departmentId), {
+          ...dep,
+          branchId: 'main-branch',
+          imageUrl: '',
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      for (const d of STARTER_DOCTORS) {
+        await setDoc(doc(firestoreDb, 'doctors', d.doctorId), {
+          ...d,
+          uid: '',
+          branchId: 'main-branch',
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      notify('Synced 24 Departments and 10 Doctors (Dr. Arbind Kumar, Dr. Abhirup Ghosh, Dr. Kanika Ghosh, etc.) to Firestore.', 'success');
+      await loadAll();
+      await refreshPublicCatalog();
+    } catch (err) {
+      notify(err.message || 'Failed to sync catalog.', 'error');
+    }
+  };
+
   const createDoctor = async (e) => {
     e.preventDefault();
+    const deptObj = departments.find((d) => d.departmentId === docForm.departmentId);
+    const deptId = docForm.departmentId || departments[0]?.departmentId || 'MN-DEP-01';
+    const deptName = deptObj?.name || departments[0]?.name || 'General Medicine';
+    const sessions = [
+      { label: 'Morning', start: docForm.morningStart, end: docForm.morningEnd },
+      { label: 'Evening', start: docForm.eveningStart, end: docForm.eveningEnd },
+    ];
+
     try {
       await api.post('/admin/doctors', {
         name: docForm.name,
@@ -193,26 +289,67 @@ export function AdminPanel() {
         password: docForm.password,
         qualification: docForm.qualification,
         specialization: docForm.specialization,
-        departmentId: docForm.departmentId || departments[0]?.departmentId || 'General',
+        departmentId: deptId,
         experienceYears: Number(docForm.experienceYears),
         consultationFee: Number(docForm.consultationFee),
         mobile: docForm.mobile,
         bio: docForm.bio,
         consultationDurationMinutes: Number(docForm.consultationDurationMinutes),
         availableDays: docForm.availableDays,
-        sessions: [
-          { label: 'Morning', start: docForm.morningStart, end: docForm.morningEnd },
-          { label: 'Evening', start: docForm.eveningStart, end: docForm.eveningEnd },
-        ],
+        sessions,
         photoInput: docForm.photoInput,
       });
-      notify('Doctor account created with automatic slot calculation.', 'success');
-      setDocForm({ ...docForm, name: '', email: '', password: '', qualification: '', specialization: '', mobile: '', bio: '', photoInput: '' });
-      await loadAll();
-      await refreshPublicCatalog();
-    } catch (err) {
-      notify(getApiError(err), 'error');
+    } catch (apiErr) {
+      if (apiErr?.response?.status && apiErr.response.status < 500) {
+        notify(getApiError(apiErr), 'error');
+        return;
+      }
+      try {
+        let photoUrl = '';
+        if (docForm.photoInput.trim()) {
+          const parsed = parseImgbbInput(docForm.photoInput);
+          if (!parsed.valid) throw new Error(parsed.error);
+          photoUrl = parsed.imageUrl;
+        }
+        await provisionAuthAndRoleViaFirestore({
+          role: 'doctor',
+          email: docForm.email,
+          password: docForm.password,
+          collectionName: 'doctors',
+          idPrefix: 'DOC',
+          profileDocBuilder: ({ entityId, uid, now }) => ({
+            doctorId: entityId,
+            uid,
+            branchId: 'main-branch',
+            name: docForm.name,
+            email: docForm.email,
+            mobile: docForm.mobile,
+            qualification: docForm.qualification,
+            specialization: docForm.specialization,
+            departmentId: deptId,
+            departmentName: deptName,
+            experienceYears: Number(docForm.experienceYears),
+            consultationFee: Number(docForm.consultationFee),
+            bio: docForm.bio || '',
+            consultationDurationMinutes: Number(docForm.consultationDurationMinutes),
+            patientsPerHour: Math.floor(60 / Number(docForm.consultationDurationMinutes)),
+            availableDays: docForm.availableDays,
+            sessions,
+            photoUrl,
+            status: 'active',
+            createdAt: now,
+            updatedAt: now,
+          }),
+        });
+      } catch (fbErr) {
+        notify(fbErr.message || 'Failed to create Doctor in Firebase Authentication.', 'error');
+        return;
+      }
     }
+    notify('Doctor account created and added to Firebase Authentication.', 'success');
+    setDocForm({ ...docForm, name: '', email: '', password: '', qualification: '', specialization: '', mobile: '', bio: '', photoInput: '' });
+    await loadAll();
+    await refreshPublicCatalog();
   };
 
   const verifyPayment = async (paymentId, decision) => {
@@ -241,6 +378,18 @@ export function AdminPanel() {
         <>
           {activeTab === 'dashboard' && dash && (
             <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-mint-strong bg-mint/40 p-4">
+                <div>
+                  <p className="text-sm font-bold text-primary-deep">24 Hospital Departments & 10 Specialist Doctors Catalog</p>
+                  <p className="text-xs text-ink-muted">
+                    Sync all 24 departments (with heads, hours, services) and 10 doctors (Dr. Arbind Kumar, Dr. Abhirup Ghosh, Dr. Kanika Ghosh, etc.) to Cloud Firestore.
+                  </p>
+                </div>
+                <button type="button" onClick={syncStarterCatalog} className="btn-primary text-xs">
+                  Sync 24 Departments & 10 Doctors
+                </button>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
                 {[
                   { label: 'Total Patients', val: dash.stats.totalPatients },
@@ -409,12 +558,38 @@ export function AdminPanel() {
                   e.preventDefault();
                   try {
                     await api.post('/admin/receptionists', recForm);
-                    notify('Receptionist account created.', 'success');
-                    setRecForm({ name: '', email: '', password: '', mobile: '', shift: 'Day Shift' });
-                    await loadAll();
-                  } catch (err) {
-                    notify(getApiError(err), 'error');
+                  } catch (apiErr) {
+                    if (apiErr?.response?.status && apiErr.response.status < 500) {
+                      notify(getApiError(apiErr), 'error');
+                      return;
+                    }
+                    try {
+                      await provisionAuthAndRoleViaFirestore({
+                        role: 'receptionist',
+                        email: recForm.email,
+                        password: recForm.password,
+                        collectionName: 'receptionists',
+                        idPrefix: 'REC',
+                        profileDocBuilder: ({ entityId, uid, now }) => ({
+                          receptionistId: entityId,
+                          uid,
+                          branchId: 'main-branch',
+                          name: recForm.name,
+                          email: recForm.email,
+                          mobile: recForm.mobile,
+                          shift: recForm.shift,
+                          status: 'active',
+                          createdAt: now,
+                        }),
+                      });
+                    } catch (fbErr) {
+                      notify(fbErr.message || 'Failed to create Receptionist in Firebase Auth.', 'error');
+                      return;
+                    }
                   }
+                  notify('Receptionist account created in Firebase Authentication.', 'success');
+                  setRecForm({ name: '', email: '', password: '', mobile: '', shift: 'Day Shift' });
+                  await loadAll();
                 }}
                 className="card-surface space-y-3 p-5"
               >
@@ -443,12 +618,39 @@ export function AdminPanel() {
                   e.preventDefault();
                   try {
                     await api.post('/admin/department-staff', deptStaffForm);
-                    notify(`Created ${deptStaffForm.role} staff account.`, 'success');
-                    setDeptStaffForm({ name: '', email: '', password: '', mobile: '', role: 'lab', department: '' });
-                    await loadAll();
-                  } catch (err) {
-                    notify(getApiError(err), 'error');
+                  } catch (apiErr) {
+                    if (apiErr?.response?.status && apiErr.response.status < 500) {
+                      notify(getApiError(apiErr), 'error');
+                      return;
+                    }
+                    try {
+                      await provisionAuthAndRoleViaFirestore({
+                        role: deptStaffForm.role,
+                        email: deptStaffForm.email,
+                        password: deptStaffForm.password,
+                        collectionName: 'staff',
+                        idPrefix: 'STF',
+                        profileDocBuilder: ({ entityId, uid, now }) => ({
+                          staffId: entityId,
+                          uid,
+                          branchId: 'main-branch',
+                          name: deptStaffForm.name,
+                          email: deptStaffForm.email,
+                          mobile: deptStaffForm.mobile,
+                          role: deptStaffForm.role,
+                          department: deptStaffForm.department || deptStaffForm.role.toUpperCase(),
+                          status: 'active',
+                          createdAt: now,
+                        }),
+                      });
+                    } catch (fbErr) {
+                      notify(fbErr.message || 'Failed to create staff account.', 'error');
+                      return;
+                    }
                   }
+                  notify(`Created ${deptStaffForm.role} staff account in Firebase Authentication.`, 'success');
+                  setDeptStaffForm({ name: '', email: '', password: '', mobile: '', role: 'lab', department: '' });
+                  await loadAll();
                 }}
                 className="card-surface space-y-3 p-5"
               >
@@ -489,12 +691,39 @@ export function AdminPanel() {
                     e.preventDefault();
                     try {
                       await api.post('/admin/admins', adminForm);
-                      notify('Restricted Admin provisioned.', 'success');
-                      setAdminForm({ name: '', email: '', password: '', permissions: ['appointments', 'payments'] });
-                      await loadAll();
-                    } catch (err) {
-                      notify(getApiError(err), 'error');
+                    } catch (apiErr) {
+                      if (apiErr?.response?.status && apiErr.response.status < 500) {
+                        notify(getApiError(apiErr), 'error');
+                        return;
+                      }
+                      try {
+                        await provisionAuthAndRoleViaFirestore({
+                          role: 'admin',
+                          email: adminForm.email,
+                          password: adminForm.password,
+                          collectionName: 'admins',
+                          idPrefix: 'ADM',
+                          extraUserFields: { isMainAdmin: false, permissions: adminForm.permissions },
+                          profileDocBuilder: ({ entityId, uid, now }) => ({
+                            adminId: entityId,
+                            uid,
+                            branchId: 'main-branch',
+                            name: adminForm.name,
+                            email: adminForm.email,
+                            isMainAdmin: false,
+                            permissions: adminForm.permissions,
+                            status: 'active',
+                            createdAt: now,
+                          }),
+                        });
+                      } catch (fbErr) {
+                        notify(fbErr.message || 'Failed to create Restricted Admin.', 'error');
+                        return;
+                      }
                     }
+                    notify('Restricted Admin created in Firebase Authentication with selected access rights.', 'success');
+                    setAdminForm({ name: '', email: '', password: '', permissions: ['appointments', 'payments'] });
+                    await loadAll();
                   }}
                   className="card-surface space-y-3 p-5"
                 >
@@ -527,11 +756,46 @@ export function AdminPanel() {
                 {staff.admins.map((a) => (
                   <div key={a.adminId} className="card-surface p-4 text-sm">
                     <div className="flex justify-between">
-                      <span className="font-bold">{a.name} ({a.isMainAdmin ? 'Main Admin' : 'Restricted'})</span>
+                      <span className="font-bold">{a.name} ({a.isMainAdmin ? 'Main Admin' : 'Restricted Admin'})</span>
                       <StatusBadge status={a.status} />
                     </div>
                     <p className="text-xs text-ink-muted">{a.email}</p>
-                    <p className="mt-1 text-xs">Permissions: {(a.permissions || []).join(', ')}</p>
+                    {a.isMainAdmin ? (
+                      <p className="mt-1 text-xs font-semibold text-primary-deep">Full System Access (Main Admin)</p>
+                    ) : (
+                      <div className="mt-3 space-y-2 border-t border-line pt-2">
+                        <p className="text-xs font-semibold text-ink">Access Rights (Toggle to Grant/Revoke):</p>
+                        <div className="grid grid-cols-2 gap-1.5 text-[11px] sm:grid-cols-3">
+                          {ADMIN_PERMISSIONS.map((perm) => {
+                            const has = (a.permissions || []).includes(perm);
+                            return (
+                              <label key={perm} className="flex cursor-pointer items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={has}
+                                  onChange={async (e) => {
+                                    const nextPerms = e.target.checked
+                                      ? [...(a.permissions || []), perm]
+                                      : (a.permissions || []).filter((x) => x !== perm);
+                                    try {
+                                      await api.patch(`/admin/admins/${a.uid}/permissions`, { permissions: nextPerms });
+                                    } catch {
+                                      if (firestoreDb) {
+                                        await updateDoc(doc(firestoreDb, 'users', a.uid), { permissions: nextPerms, updatedAt: new Date().toISOString() });
+                                        await updateDoc(doc(firestoreDb, 'admins', a.adminId), { permissions: nextPerms, updatedAt: new Date().toISOString() });
+                                      }
+                                    }
+                                    notify(`Updated permissions for ${a.name}.`, 'success');
+                                    await loadAll();
+                                  }}
+                                />
+                                {perm}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

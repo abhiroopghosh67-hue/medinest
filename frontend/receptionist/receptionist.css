@@ -1,0 +1,4 @@
+﻿/* Role-specific stylesheet for receptionist portal */
+body[data-medinest-role="receptionist"] {
+  min-height: 100vh;
+}

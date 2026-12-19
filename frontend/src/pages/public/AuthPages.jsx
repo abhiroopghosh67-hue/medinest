@@ -1,26 +1,26 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ShieldCheck, LogIn, Lock, UserPlus, CheckSquare } from 'lucide-react';
+import { doc, setDoc } from 'firebase/firestore';
+import { ShieldCheck, LogIn, UserPlus, CheckSquare } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useApp } from '../../contexts/AppContext.jsx';
+import { db as firestoreDb } from '../../config/firebase.js';
 import { api, getApiError } from '../../services/api.js';
 
 export function LoginPage() {
-  const { loginWithGoogle, loginWithEmail, userRecord, needsOnboarding } = useAuth();
+  const { loginWithGoogle, userRecord, needsOnboarding } = useAuth();
   const { notify } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [tab, setTab] = useState('patient'); // 'patient' | 'staff'
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
-  const [staffEmail, setStaffEmail] = useState('');
-  const [staffPassword, setStaffPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const redirectTarget = location.state?.redirectTo;
 
   const routeAfterLogin = (data) => {
+    if (data?.redirected) return;
     if (data?.needsOnboarding) {
       navigate('/register', { replace: true });
       return;
@@ -33,10 +33,7 @@ export function LoginPage() {
     if (role === 'admin') navigate('/admin', { replace: true });
     else if (role === 'doctor') navigate('/doctor', { replace: true });
     else if (role === 'receptionist') navigate('/receptionist', { replace: true });
-    else if (role === 'lab') navigate('/lab', { replace: true });
-    else if (role === 'pharmacy') navigate('/pharmacy', { replace: true });
-    else if (role === 'billing') navigate('/billing', { replace: true });
-    else if (role === 'nursing') navigate('/nursing', { replace: true });
+    else if (['lab', 'pharmacy', 'billing', 'nursing'].includes(role)) navigate(`/${role}`, { replace: true });
     else navigate('/patient', { replace: true });
   };
 
@@ -48,28 +45,12 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const data = await loginWithGoogle();
-      notify('Signed in with Google.', 'success');
-      routeAfterLogin(data);
+      if (!data?.redirected) {
+        notify('Signed in with Google.', 'success');
+        routeAfterLogin(data);
+      }
     } catch (err) {
       notify(getApiError(err, 'Google sign-in failed.'), 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleStaffSignIn = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      const data = await loginWithEmail(staffEmail, staffPassword);
-      if (data?.user?.role === 'patient') {
-        notify('Please use Patient Google Sign-In.', 'info');
-      } else {
-        notify('Staff authentication successful.', 'success');
-      }
-      routeAfterLogin(data);
-    } catch (err) {
-      notify(getApiError(err, 'Invalid staff credentials.'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -107,122 +88,61 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-lg px-4 py-12 sm:px-6">
-      <div className="card-surface overflow-hidden">
-        <div className="grid grid-cols-2 border-b border-line bg-canvas">
+      <div className="card-surface p-6 sm:p-8">
+        <div className="space-y-5">
+          <div>
+            <h1 className="text-2xl font-extrabold text-ink">Patient Google Sign-In</h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              Accept both policies below to continue with Google and access appointment booking, live queues, and medical records.
+            </p>
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-line bg-canvas p-4 text-sm">
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-line text-primary focus:ring-primary"
+              />
+              <span>
+                I have read and accept the{' '}
+                <Link to="/terms-and-conditions" target="_blank" className="font-semibold text-primary-deep underline">
+                  Terms and Conditions
+                </Link>
+                .
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={privacyAccepted}
+                onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-line text-primary focus:ring-primary"
+              />
+              <span>
+                I have read and accept the{' '}
+                <Link to="/privacy-policy" target="_blank" className="font-semibold text-primary-deep underline">
+                  Privacy Policy
+                </Link>
+                .
+              </span>
+            </label>
+          </div>
+
           <button
             type="button"
-            onClick={() => setTab('patient')}
-            className={`py-3.5 text-sm font-bold transition-colors ${
-              tab === 'patient' ? 'border-b-2 border-primary bg-card text-primary-deep' : 'text-ink-muted'
-            }`}
+            disabled={!termsAccepted || !privacyAccepted || submitting}
+            onClick={handleGoogleSignIn}
+            className="btn-primary w-full py-3"
           >
-            Patient Google Sign-In
+            <LogIn className="h-4 w-4" />
+            {submitting ? 'Connecting to Google...' : 'Continue with Google'}
           </button>
-          <button
-            type="button"
-            onClick={() => setTab('staff')}
-            className={`py-3.5 text-sm font-bold transition-colors ${
-              tab === 'staff' ? 'border-b-2 border-primary bg-card text-primary-deep' : 'text-ink-muted'
-            }`}
-          >
-            Staff & Admin Portal
-          </button>
-        </div>
-
-        <div className="p-6 sm:p-8">
-          {tab === 'patient' ? (
-            <div className="space-y-5">
-              <div>
-                <h1 className="text-xl font-extrabold text-ink">Patient Account Access</h1>
-                <p className="mt-1 text-sm text-ink-muted">
-                  Review and accept both policies below to enable Google Sign-In for appointment booking and medical records.
-                </p>
-              </div>
-
-              <div className="space-y-3 rounded-lg border border-line bg-canvas p-4 text-sm">
-                <label className="flex cursor-pointer items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={termsAccepted}
-                    onChange={(e) => setTermsAccepted(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-line text-primary focus:ring-primary"
-                  />
-                  <span>
-                    I have read and accept the{' '}
-                    <Link to="/terms-and-conditions" target="_blank" className="font-semibold text-primary-deep underline">
-                      Terms and Conditions
-                    </Link>
-                    .
-                  </span>
-                </label>
-
-                <label className="flex cursor-pointer items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={privacyAccepted}
-                    onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-line text-primary focus:ring-primary"
-                  />
-                  <span>
-                    I have read and accept the{' '}
-                    <Link to="/privacy-policy" target="_blank" className="font-semibold text-primary-deep underline">
-                      Privacy Policy
-                    </Link>
-                    .
-                  </span>
-                </label>
-              </div>
-
-              <button
-                type="button"
-                disabled={!termsAccepted || !privacyAccepted || submitting}
-                onClick={handleGoogleSignIn}
-                className="btn-primary w-full py-3"
-              >
-                <LogIn className="h-4 w-4" />
-                {submitting ? 'Signing in...' : 'Continue with Google'}
-              </button>
-              <p className="text-center text-xs text-ink-muted">
-                Existing Google accounts automatically reconnect to their saved Patient ID without duplicates.
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleStaffSignIn} className="space-y-4">
-              <div>
-                <div className="flex items-center gap-2 text-primary-deep">
-                  <Lock className="h-4 w-4" />
-                  <h1 className="text-xl font-extrabold text-ink">Authorized Staff Login</h1>
-                </div>
-                <p className="mt-1 text-xs text-ink-muted">
-                  Only accounts provisioned by the MediNest Main Admin can sign in to Doctor, Receptionist, or Admin portals.
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-ink">Official Email</label>
-                <input
-                  type="email"
-                  className="input-field"
-                  value={staffEmail}
-                  onChange={(e) => setStaffEmail(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-ink">Password</label>
-                <input
-                  type="password"
-                  className="input-field"
-                  value={staffPassword}
-                  onChange={(e) => setStaffPassword(e.target.value)}
-                  required
-                />
-              </div>
-              <button type="submit" disabled={submitting} className="btn-primary w-full py-3">
-                {submitting ? 'Authenticating...' : 'Sign In to Staff Portal'}
-              </button>
-            </form>
-          )}
+          <p className="text-center text-xs text-ink-muted">
+            Returning Google accounts reconnect automatically to their existing Patient ID.
+          </p>
         </div>
       </div>
     </div>
@@ -271,11 +191,12 @@ export function RegisterOnboardPage() {
   const submitOnboarding = async (e) => {
     e.preventDefault();
     setSaving(true);
+    const allergies = form.allergiesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     try {
-      const allergies = form.allergiesText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
       await api.post('/auth/patient-onboard', {
         fullName: form.fullName,
         mobile: form.mobile,
@@ -290,14 +211,64 @@ export function RegisterOnboardPage() {
         termsAccepted: true,
         privacyAccepted: true,
       });
-      await refreshMe();
-      notify('Patient registration completed. Your Patient ID and QR Code are ready.', 'success');
-      navigate('/patient', { replace: true });
-    } catch (err) {
-      notify(getApiError(err, 'Unable to complete patient onboarding.'), 'error');
-    } finally {
-      setSaving(false);
+    } catch {
+      // Fallback directly to Firestore when running statically without Node server
+      if (!firestoreDb) {
+        notify('Unable to complete patient onboarding.', 'error');
+        setSaving(false);
+        return;
+      }
+      const year = new Date().getFullYear();
+      const rand = Math.random().toString(16).slice(2, 8).toUpperCase();
+      const patientId = `MN-PAT-${year}-${rand}`;
+      const now = new Date().toISOString();
+      const birthYear = Number(String(form.dob).slice(0, 4));
+      const age = !Number.isNaN(birthYear) && birthYear > 1900 ? Math.max(0, year - birthYear) : 0;
+
+      await setDoc(doc(firestoreDb, 'patients', patientId), {
+        patientId,
+        uid: firebaseUser.uid,
+        branchId: 'main-branch',
+        fullName: form.fullName,
+        googleName: firebaseUser.displayName || form.fullName,
+        authEmail: firebaseUser.email || '',
+        contactEmail: form.contactEmail || firebaseUser.email || '',
+        mobile: form.mobile,
+        dob: form.dob,
+        age,
+        gender: form.gender,
+        address: form.address,
+        emergencyContact: form.emergencyContact,
+        bloodGroup: form.bloodGroup || '',
+        allergies,
+        photoUrl: '',
+        qrToken: `MEDINEST:PATIENT:${patientId}`,
+        preferredLanguage: form.preferredLanguage,
+        termsAcceptedAt: now,
+        privacyAcceptedAt: now,
+        registrationSource: 'google_online',
+        recordStatus: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await setDoc(doc(firestoreDb, 'users', firebaseUser.uid), {
+        uid: firebaseUser.uid,
+        email: firebaseUser.email || '',
+        role: 'patient',
+        patientId,
+        preferredLanguage: form.preferredLanguage,
+        status: 'active',
+        branchId: 'main-branch',
+        createdAt: now,
+        updatedAt: now,
+      });
     }
+
+    await refreshMe(firebaseUser);
+    notify('Patient registration completed. Your Patient ID and QR Code are ready.', 'success');
+    navigate('/patient', { replace: true });
+    setSaving(false);
   };
 
   return (

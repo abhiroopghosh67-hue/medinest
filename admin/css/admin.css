@@ -1,0 +1,24 @@
+.admin-login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--mn-canvas);
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 440px;
+}
+
+.perm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .perm-grid { grid-template-columns: 1fr; }
+}

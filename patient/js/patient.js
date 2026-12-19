@@ -1,0 +1,304 @@
+import {
+  auth,
+  db,
+  onAuthStateChanged,
+  signOut,
+  hydrateUserAndProfile,
+  collection,
+  doc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  query,
+  where,
+  makeRecordId,
+  showToast,
+} from '../../js/firebase-init.js';
+import { STARTER_DEPARTMENTS, STARTER_DOCTORS, doctorSlug } from '../../js/catalog-data.js';
+import { esc } from '../../js/imgbb-parser.js';
+import { applySavedA11y, toggleLargeText, toggleHighContrast, getLang, setLang } from '../../js/i18n.js';
+import { downloadInvoicePdf, downloadPrescriptionPdf } from '../../js/pdf-utils.js';
+
+applySavedA11y();
+const $ = (id) => document.getElementById(id);
+
+let patient = null;
+let activeTab = 'dashboard';
+let state = { appointments: [], prescriptions: [], invoices: [], labBookings: [], notifications: [], complaints: [] };
+
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'book', label: 'Book Appointment' },
+  { id: 'appointments', label: 'My Appointments' },
+  { id: 'queue', label: 'My Live Queue' },
+  { id: 'prescriptions', label: 'Prescription History' },
+  { id: 'billing', label: 'Billing & Invoices' },
+  { id: 'qr', label: 'My Patient ID & QR' },
+  { id: 'profile', label: 'My Profile' },
+  { id: 'complaints', label: 'Feedback & Complaints' },
+  { id: 'settings', label: 'Language & Accessibility' },
+];
+
+async function loadPatientData() {
+  if (!patient) return;
+  const [aS, rxS, invS, lbS, cS] = await Promise.all([
+    getDocs(query(collection(db, 'appointments'), where('patientId', '==', patient.patientId))),
+    getDocs(query(collection(db, 'prescriptions'), where('patientId', '==', patient.patientId))),
+    getDocs(query(collection(db, 'invoices'), where('patientId', '==', patient.patientId))),
+    getDocs(query(collection(db, 'labBookings'), where('patientId', '==', patient.patientId))),
+    getDocs(query(collection(db, 'complaints'), where('patientId', '==', patient.patientId))),
+  ]);
+  state.appointments = aS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.prescriptions = rxS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.invoices = invS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.labBookings = lbS.docs.map((d) => d.data());
+  state.complaints = cS.docs.map((d) => d.data());
+}
+
+function renderNav() {
+  const nav = $('pat-nav');
+  nav.innerHTML = NAV_ITEMS.map(
+    (n) => `<button type="button" data-tab="${n.id}" class="${activeTab === n.id ? 'active' : ''}">${esc(n.label)}</button>`
+  ).join('');
+  nav.querySelectorAll('button').forEach((b) =>
+    b.addEventListener('click', () => {
+      activeTab = b.getAttribute('data-tab');
+      $('pat-page-title').textContent = b.textContent;
+      $('pat-sidebar').classList.remove('open');
+      renderNav();
+      renderView();
+    })
+  );
+}
+
+async function renderView() {
+  const root = $('pat-content');
+
+  if (activeTab === 'dashboard') {
+    const upcoming = state.appointments.filter((a) => !['Completed', 'Cancelled'].includes(a.status));
+    root.innerHTML = `
+      <div class="grid-4" style="margin-bottom:18px;">
+        <div class="card"><p class="label">Total Appointments</p><p style="font-size:24px; font-weight:800;">${state.appointments.length}</p></div>
+        <div class="card"><p class="label">Upcoming</p><p style="font-size:24px; font-weight:800;">${upcoming.length}</p></div>
+        <div class="card"><p class="label">Prescriptions</p><p style="font-size:24px; font-weight:800;">${state.prescriptions.length}</p></div>
+        <div class="card"><p class="label">Invoices</p><p style="font-size:24px; font-weight:800;">${state.invoices.length}</p></div>
+      </div>
+      <div class="card">
+        <h3 style="font-size:16px; margin-bottom:10px;">Quick Department &amp; Doctor Selection</h3>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" id="q-go-book" class="btn btn-primary btn-sm">Book New Appointment</button>
+          <button type="button" id="q-go-queue" class="btn btn-secondary btn-sm">Check Live Queue</button>
+          <button type="button" id="q-go-qr" class="btn btn-secondary btn-sm">Show Patient QR Card</button>
+        </div>
+      </div>
+    `;
+    $('q-go-book').addEventListener('click', () => { activeTab = 'book'; renderNav(); renderView(); });
+    $('q-go-queue').addEventListener('click', () => { activeTab = 'queue'; renderNav(); renderView(); });
+    $('q-go-qr').addEventListener('click', () => { activeTab = 'qr'; renderNav(); renderView(); });
+    return;
+  }
+
+  if (activeTab === 'book') {
+    root.innerHTML = `
+      <div class="card">
+        <h3 style="font-size:17px;">Select Department &amp; Doctor</h3>
+        <div class="grid-2" style="margin-top:12px;">
+          <select id="pb-dept" class="input">${STARTER_DEPARTMENTS.map((d) => `<option value="${esc(d.departmentId)}">${esc(d.name)}</option>`).join('')}</select>
+          <select id="pb-doc" class="input"></select>
+        </div>
+        <a id="pb-go" href="../doctor/dr-arbind-kumar/index.html" class="btn btn-primary btn-sm" style="margin-top:14px;">Open Doctor Folder &amp; Select Time Slot</a>
+      </div>
+    `;
+    const syncDoc = () => {
+      const deptId = $('pb-dept').value;
+      let list = STARTER_DOCTORS.filter((d) => d.departmentId === deptId);
+      if (!list.length) list = STARTER_DOCTORS;
+      $('pb-doc').innerHTML = list.map((d) => `<option value="${esc(d.doctorId)}">${esc(d.name)} (Rs. ${d.consultationFee})</option>`).join('');
+      const chosen = STARTER_DOCTORS.find((d) => d.doctorId === $('pb-doc').value) || list[0];
+      $('pb-go').href = `../doctor/${doctorSlug(chosen)}/index.html?id=${encodeURIComponent(chosen.doctorId)}`;
+    };
+    $('pb-dept').addEventListener('change', syncDoc);
+    $('pb-doc').addEventListener('change', () => {
+      const chosen = STARTER_DOCTORS.find((d) => d.doctorId === $('pb-doc').value);
+      if (chosen) $('pb-go').href = `../doctor/${doctorSlug(chosen)}/index.html?id=${encodeURIComponent(chosen.doctorId)}`;
+    });
+    syncDoc();
+    return;
+  }
+
+  if (activeTab === 'appointments') {
+    root.innerHTML = state.appointments.length
+      ? state.appointments
+          .map((a) => {
+            const rem = Math.max(0, Number(a.consultationFee) - Number(a.totalPaid || 0));
+            return `<div class="card" style="margin-bottom:10px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center;">
+              <div>
+                <strong>${esc(a.appointmentId)} - ${esc(a.doctorName)}</strong>
+                <p style="font-size:12px; color:var(--mn-muted);">${esc(a.date)} | ${esc(a.slotLabel)} | Paid: Rs. ${a.totalPaid || 0} / Rs. ${a.consultationFee}</p>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <span class="badge">${esc(a.status)}</span>
+                <span class="badge ${a.fullPaymentVerified ? 'badge-success' : 'badge-warn'}">${esc(a.paymentStatus)}</span>
+                ${rem > 0 && a.status !== 'Cancelled' ? `<button type="button" data-pay-apt="${esc(a.appointmentId)}" data-rem="${rem}" class="btn btn-primary btn-sm">Pay Balance Rs. ${rem}</button>` : ''}
+              </div>
+            </div>`;
+          })
+          .join('')
+      : '<div class="card">No appointments booked yet.</div>';
+
+    root.querySelectorAll('[data-pay-apt]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const aptId = b.getAttribute('data-pay-apt');
+        const rem = Number(b.getAttribute('data-rem'));
+        const utr = window.prompt(`Submit UPI UTR reference for remaining Rs. ${rem} (UPI: medinest@upi):`);
+        if (!utr || utr.trim().length < 4) return;
+        const paymentId = makeRecordId('PAY');
+        await setDoc(doc(db, 'payments', paymentId), {
+          paymentId, appointmentId: aptId, patientId: patient.patientId, patientUid: auth.currentUser.uid,
+          stage: 'balance_50', amount: rem, method: 'UPI_MANUAL', utrNumber: utr.trim(), status: 'Pending Verification', createdAt: new Date().toISOString(),
+        });
+        showToast('Remaining payment UTR submitted for Admin verification.', 'success');
+      })
+    );
+    return;
+  }
+
+  if (activeTab === 'queue') {
+    const active = state.appointments.filter((a) => !['Completed', 'Cancelled'].includes(a.status));
+    root.innerHTML = active.length
+      ? active
+          .map((a) =>
+            !a.fullPaymentVerified
+              ? `<div class="card" style="border-color:#FDE68A; background:#FFFBEB; margin-bottom:10px;">
+                  <strong>${esc(a.doctorName)} (${esc(a.date)} ${esc(a.slotLabel)})</strong>
+                  <p style="font-size:13px; margin-top:6px;">Queue position locked. Complete 100% of the consultation fee (Remaining: Rs. ${Math.max(0, a.consultationFee - (a.totalPaid || 0))}) and verification to unlock live queue access.</p>
+                 </div>`
+              : `<div class="card" style="margin-bottom:10px;">
+                  <strong>${esc(a.doctorName)} (${esc(a.appointmentId)})</strong>
+                  <p style="font-size:13px; margin-top:6px;">Token: <strong>#${a.tokenNumber || 'Pending Check-In'}</strong> | Status: <span class="badge badge-success">${esc(a.status)}</span></p>
+                 </div>`
+          )
+          .join('')
+      : '<div class="card">No active queue items.</div>';
+    return;
+  }
+
+  if (activeTab === 'prescriptions') {
+    root.innerHTML = state.prescriptions.length
+      ? state.prescriptions
+          .map(
+            (rx) => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><div><strong>${esc(rx.prescriptionId)} - ${esc(rx.diagnosis)}</strong><p style="font-size:12px; color:var(--mn-muted);">${esc(rx.doctorName)}</p></div><button type="button" data-rx-dl="${esc(rx.prescriptionId)}" class="btn btn-primary btn-sm">Download PDF</button></div>`
+          )
+          .join('')
+      : '<div class="card">No prescriptions yet.</div>';
+    root.querySelectorAll('[data-rx-dl]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const rx = state.prescriptions.find((x) => x.prescriptionId === b.getAttribute('data-rx-dl'));
+        if (rx) downloadPrescriptionPdf(rx);
+      })
+    );
+    return;
+  }
+
+  if (activeTab === 'billing') {
+    root.innerHTML = state.invoices.length
+      ? state.invoices
+          .map(
+            (inv) => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><div><strong>${esc(inv.invoiceNumber)}</strong><p style="font-size:12px; color:var(--mn-muted);">${esc(inv.doctorName)} | Total: Rs. ${inv.consultationFee} | Paid: Rs. ${inv.totalPaid || 0}</p></div><button type="button" data-inv-dl="${esc(inv.invoiceNumber)}" class="btn btn-secondary btn-sm">Invoice PDF</button></div>`
+          )
+          .join('')
+      : '<div class="card">No invoices yet.</div>';
+    root.querySelectorAll('[data-inv-dl]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const inv = state.invoices.find((x) => x.invoiceNumber === b.getAttribute('data-inv-dl'));
+        if (inv) downloadInvoicePdf(inv);
+      })
+    );
+    return;
+  }
+
+  if (activeTab === 'qr') {
+    root.innerHTML = `
+      <div class="card qr-card-box">
+        <h3 style="font-size:18px;">MediNest Patient QR Card</h3>
+        <canvas id="pat-qr-canvas" style="margin:18px auto; display:block;"></canvas>
+        <p style="font-weight:800; color:var(--mn-primary-deep);">${esc(patient.fullName)}</p>
+        <p style="font-weight:700; font-size:14px;">${esc(patient.patientId)}</p>
+        <p style="font-size:12px; color:var(--mn-muted); margin-top:6px;">Stores only your Patient ID reference. Medical history stays private.</p>
+        <button type="button" onclick="window.print()" class="btn btn-secondary btn-sm no-print" style="margin-top:14px;">Print QR Card</button>
+      </div>
+    `;
+    const QRCode = await import('https://esm.sh/qrcode@1.5.4');
+    await QRCode.toCanvas($('pat-qr-canvas'), patient.qrToken || `MEDINEST:PATIENT:${patient.patientId}`, { width: 190 });
+    return;
+  }
+
+  if (activeTab === 'profile') {
+    root.innerHTML = `
+      <form id="pat-prof-form" class="card" style="max-width:560px; display:flex; flex-direction:column; gap:10px;">
+        <h3 style="font-size:17px;">My Profile (${esc(patient.patientId)})</h3>
+        <input type="text" id="pp-name" class="input" value="${esc(patient.fullName)}" required />
+        <input type="tel" id="pp-mobile" class="input" value="${esc(patient.mobile)}" required />
+        <input type="text" id="pp-addr" class="input" value="${esc(patient.address)}" required />
+        <button type="submit" class="btn btn-primary btn-sm">Update Profile</button>
+      </form>
+    `;
+    $('pat-prof-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await updateDoc(doc(db, 'patients', patient.patientId), {
+        fullName: $('pp-name').value.trim(), mobile: $('pp-mobile').value.trim(), address: $('pp-addr').value.trim(), updatedAt: new Date().toISOString(),
+      });
+      showToast('Profile updated. Past appointments keep original snapshot.', 'success');
+    });
+    return;
+  }
+
+  if (activeTab === 'settings') {
+    root.innerHTML = `
+      <div class="card" style="max-width:500px; display:flex; flex-direction:column; gap:14px;">
+        <h3 style="font-size:17px;">Language &amp; Accessibility</h3>
+        <select id="ps-lang" class="input">
+          <option value="en">English</option>
+          <option value="bn">Bengali (বাংলা)</option>
+          <option value="hi">Hindi (हिन्दी)</option>
+        </select>
+        <button type="button" id="ps-large" class="btn btn-secondary btn-sm">Toggle Large Text Mode</button>
+        <button type="button" id="ps-contrast" class="btn btn-secondary btn-sm">Toggle High Contrast Mode</button>
+      </div>
+    `;
+    $('ps-lang').value = getLang();
+    $('ps-lang').addEventListener('change', (e) => setLang(e.target.value));
+    $('ps-large').addEventListener('click', toggleLargeText);
+    $('ps-contrast').addEventListener('click', toggleHighContrast);
+    return;
+  }
+
+  root.innerHTML = `<div class="card"><p style="font-size:13px;">Complaints submitted: ${state.complaints.length}</p></div>`;
+}
+
+$('pat-logout-btn').addEventListener('click', () => signOut(auth));
+$('pat-menu-btn').addEventListener('click', () => $('pat-sidebar').classList.toggle('open'));
+
+onAuthStateChanged(auth, async (fbUser) => {
+  if (!fbUser) {
+    window.location.href = '../login.html';
+    return;
+  }
+  const res = await hydrateUserAndProfile(fbUser);
+  if (res.needsOnboarding) {
+    window.location.href = '../login.html';
+    return;
+  }
+  if (res.userRecord?.role !== 'patient' || !res.profile) {
+    $('pat-loading').textContent = `Signed in as ${res.userRecord?.role}. Use the /${res.userRecord?.role} portal.`;
+    return;
+  }
+  patient = res.profile;
+  $('pat-id-badge').textContent = patient.patientId;
+  $('pat-name-lbl').textContent = patient.fullName;
+  $('pat-loading').classList.add('hidden');
+  $('pat-app').classList.remove('hidden');
+  await loadPatientData();
+  renderNav();
+  renderView();
+});

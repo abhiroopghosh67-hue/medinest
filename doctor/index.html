@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Doctor Portal | MediNest</title>
+    <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+    <link rel="stylesheet" href="../css/styles.css" />
+    <link rel="stylesheet" href="./css/doctor.css" />
+  </head>
+  <body>
+    <div id="doc-login-screen" class="doc-login-wrap">
+      <div class="card doc-login-card">
+        <div style="display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--mn-border); padding-bottom:14px;">
+          <img src="../assets/logo.png" alt="MediNest" style="width:42px; height:42px; border-radius:8px; border:1px solid var(--mn-border);" />
+          <div>
+            <h1 style="font-size:18px;">MediNest Doctor Portal</h1>
+            <p style="font-size:12px; color:var(--mn-muted);">Sign in with Doctor Name or Email ID</p>
+          </div>
+        </div>
+        <p id="doc-login-err" class="notice-banner notice-error hidden" style="margin-top:14px;"></p>
+        <form id="doc-login-form" style="margin-top:16px; display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <label class="label">Doctor Name or Official Email</label>
+            <input type="text" id="doc-user" class="input" placeholder="e.g., Dr. Arbind Kumar or email@..." required />
+          </div>
+          <div>
+            <label class="label">Password</label>
+            <input type="password" id="doc-pass" class="input" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to Doctor Portal</button>
+        </form>
+        <div style="margin-top:14px; text-align:center;">
+          <a href="../index.html" style="font-size:12px; color:var(--mn-primary-deep); font-weight:600;">Return to Public Site</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="doc-app" class="dash-layout hidden">
+      <aside id="doc-sidebar" class="dash-sidebar">
+        <div style="padding:16px; border-bottom:1px solid var(--mn-border); display:flex; align-items:center; gap:10px;">
+          <img src="../assets/logo.png" alt="MediNest" style="width:34px; height:34px; border-radius:6px;" />
+          <div>
+            <p style="font-size:14px; font-weight:800; color:var(--mn-primary-deep);">MediNest</p>
+            <p id="doc-name-lbl" style="font-size:11px; color:var(--mn-muted); font-weight:700;">DOCTOR PANEL</p>
+          </div>
+        </div>
+        <nav id="doc-nav" class="dash-nav"></nav>
+        <div style="padding:14px; border-top:1px solid var(--mn-border);">
+          <button type="button" id="doc-logout-btn" class="btn btn-danger btn-sm" style="width:100%;">Logout</button>
+        </div>
+      </aside>
+
+      <div class="dash-main">
+        <header class="dash-topbar">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button type="button" id="doc-menu-btn" class="hamburger-btn">Menu</button>
+            <h2 id="doc-page-title" style="font-size:18px;">Doctor Dashboard</h2>
+          </div>
+          <a href="../index.html" class="btn btn-secondary btn-sm">Public Site</a>
+        </header>
+        <main id="doc-content" class="dash-content"></main>
+      </div>
+    </div>
+
+    <script type="module" src="./js/doctor-portal.js"></script>
+  </body>
+</html>

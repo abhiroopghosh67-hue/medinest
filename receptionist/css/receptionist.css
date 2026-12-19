@@ -1,0 +1,12 @@
+.rec-login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.rec-login-card {
+  width: 100%;
+  max-width: 420px;
+}

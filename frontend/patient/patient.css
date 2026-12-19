@@ -1,0 +1,4 @@
+﻿/* Role-specific stylesheet for patient portal */
+body[data-medinest-role="patient"] {
+  min-height: 100vh;
+}

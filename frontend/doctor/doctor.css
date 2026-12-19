@@ -1,0 +1,4 @@
+﻿/* Role-specific stylesheet for doctor portal */
+body[data-medinest-role="doctor"] {
+  min-height: 100vh;
+}

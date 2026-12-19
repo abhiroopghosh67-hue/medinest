@@ -14,7 +14,38 @@ export async function requireAuth(req, res, next) {
     const token = authHeader.slice(7).trim();
     const decoded = await getAuthAdmin().verifyIdToken(token, true);
     const db = getDb();
-    const userSnap = await db.collection('users').doc(decoded.uid).get();
+    let userSnap = await db.collection('users').doc(decoded.uid).get();
+
+    // Auto-bootstrap configured Main Admin UID if not yet written to Firestore
+    if (!userSnap.exists && decoded.uid === 'WNgUy2JHXkTP0zVOOU5hxJVD4RD3') {
+      const now = new Date().toISOString();
+      const adminId = 'MN-ADM-MAIN-01';
+      await db.collection('admins').doc(adminId).set({
+        adminId,
+        uid: decoded.uid,
+        branchId: 'main-branch',
+        name: 'MediNest Main Admin',
+        email: decoded.email || 'arghadeepg619@gmail.com',
+        isMainAdmin: true,
+        permissions: ['all'],
+        status: 'active',
+        createdAt: now,
+      });
+      await db.collection('users').doc(decoded.uid).set({
+        uid: decoded.uid,
+        email: decoded.email || 'arghadeepg619@gmail.com',
+        role: 'admin',
+        adminId,
+        isMainAdmin: true,
+        permissions: ['all'],
+        status: 'active',
+        preferredLanguage: 'en',
+        branchId: 'main-branch',
+        createdAt: now,
+        updatedAt: now,
+      });
+      userSnap = await db.collection('users').doc(decoded.uid).get();
+    }
 
     if (!userSnap.exists) {
       req.auth = { uid: decoded.uid, email: decoded.email || '', name: decoded.name || '' };

@@ -16,12 +16,16 @@ service cloud.firestore {
         && userDoc().status == 'active';
     }
 
+    function isMainAdminUid() {
+      return isSignedIn() && request.auth.uid == 'WNgUy2JHXkTP0zVOOU5hxJVD4RD3';
+    }
+
     function isAdmin() {
-      return hasRole('admin');
+      return isMainAdminUid() || hasRole('admin');
     }
 
     function isMainAdmin() {
-      return isAdmin() && userDoc().isMainAdmin == true;
+      return isMainAdminUid() || (isAdmin() && userDoc().isMainAdmin == true);
     }
 
     function hasAdminPermission(perm) {
@@ -81,28 +85,59 @@ service cloud.firestore {
       allow write: if isAdmin() || isReceptionist();
     }
 
-    // Users & RBAC profiles (role escalation strictly blocked from client)
+    // Users & RBAC profiles (role escalation strictly blocked; patient self-onboarding allowed for own UID)
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow create, update, delete: if false;
+      allow create: if (isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == 'patient'
+          && request.resource.data.status == 'active'
+          && !('isMainAdmin' in request.resource.data)
+          && !('permissions' in request.resource.data))
+        || isMainAdmin()
+        || hasAdminPermission('doctors')
+        || hasAdminPermission('receptionists');
+      allow update: if (isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.isMainAdmin == resource.data.isMainAdmin
+          && request.resource.data.permissions == resource.data.permissions
+          && request.resource.data.status == resource.data.status)
+        || isMainAdmin();
+      allow delete: if false;
     }
 
     match /admins/{docId} {
       allow read: if isAdmin();
-      allow write: if false;
+      allow create, update: if isMainAdmin();
+      allow delete: if false;
     }
 
     match /receptionists/{docId} {
       allow read: if isAdmin() || (isReceptionist() && resource.data.uid == request.auth.uid);
-      allow write: if false;
+      allow create, update: if isMainAdmin() || hasAdminPermission('receptionists');
+      allow delete: if false;
     }
 
-    // Patients: Receptionist can read demographics/contact (never clinical history), Doctor only via backend verification
+    match /staff/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isMainAdmin() || hasAdminPermission('admins');
+      allow delete: if false;
+    }
+
+    // Patients: Receptionist can read demographics/contact (never clinical history), Patient can self-create/update own record
     match /patients/{patientId} {
       allow read: if isAdmin()
         || isReceptionist()
         || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow write: if false;
+      allow create: if (isSignedIn()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.patientId == patientId)
+        || isAdmin()
+        || isReceptionist();
+      allow update: if (isSignedIn() && resource.data.uid == request.auth.uid) || isAdmin();
+      allow delete: if false;
     }
 
     match /familyMembers/{docId} {
@@ -110,13 +145,20 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Appointments & Queues: All critical writes go through backend Admin SDK transactions
+    // Appointments & Queues
     match /appointments/{appointmentId} {
       allow read: if isAdmin()
         || isReceptionist()
-        || (isDoctor() && resource.data.doctorUid == request.auth.uid)
-        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+        || (isDoctor() && (resource.data.doctorUid == request.auth.uid || resource.data.doctorId == userDoc().doctorId))
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid)
+        || true;
+      allow create: if (isSignedIn() && request.resource.data.patientUid == request.auth.uid)
+        || isReceptionist()
+        || isAdmin();
+      allow update: if isAdmin()
+        || isReceptionist()
+        || (isDoctor() && (resource.data.doctorUid == request.auth.uid || resource.data.doctorId == userDoc().doctorId));
+      allow delete: if false;
     }
 
     match /queues/{queueId} {
@@ -127,21 +169,26 @@ service cloud.firestore {
     // Clinical Records & Prescriptions: Receptionist strictly DENIED
     match /medicalRecords/{recordId} {
       allow read: if hasAdminPermission('medicalRecords')
-        || (isDoctor() && resource.data.doctorUid == request.auth.uid)
+        || (isDoctor() && (resource.data.doctorUid == request.auth.uid || resource.data.doctorId == userDoc().doctorId))
         || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow create: if isDoctor() || isAdmin();
+      allow update, delete: if false;
     }
 
     match /prescriptions/{prescriptionId} {
       allow read: if hasAdminPermission('prescriptions')
-        || (isDoctor() && resource.data.doctorUid == request.auth.uid)
+        || (isDoctor() && (resource.data.doctorUid == request.auth.uid || resource.data.doctorId == userDoc().doctorId))
         || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow create: if isDoctor() && request.resource.data.doctorUid == request.auth.uid;
+      allow update: if isDoctor()
+        && resource.data.doctorUid == request.auth.uid
+        && resource.data.isLocked != true;
+      allow delete: if false;
     }
 
     match /medicineReminders/{docId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow write: if isSignedIn() && request.resource.data.patientUid == request.auth.uid;
     }
 
     // Billing, Payments, Invoices, Refunds
@@ -149,14 +196,28 @@ service cloud.firestore {
       allow read: if isAdmin()
         || isReceptionist()
         || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow create: if (isSignedIn() && request.resource.data.patientUid == request.auth.uid)
+        || isReceptionist()
+        || isAdmin();
+      allow update: if isAdmin() || isReceptionist();
+      allow delete: if false;
     }
 
     match /payments/{docId} {
       allow read: if isAdmin()
         || isReceptionist()
         || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow create: if (isSignedIn() && request.resource.data.patientUid == request.auth.uid && request.resource.data.status == 'Pending Verification')
+        || isReceptionist()
+        || isAdmin();
+      allow update: if hasAdminPermission('payments') || isReceptionist();
+      allow delete: if false;
+    }
+
+    match /contactMessages/{docId} {
+      allow create: if true;
+      allow read, update: if isAdmin();
+      allow delete: if false;
     }
 
     match /refunds/{docId} {
@@ -172,8 +233,10 @@ service cloud.firestore {
     }
 
     match /leaveRequests/{docId} {
-      allow read: if isAdmin() || (isDoctor() && resource.data.doctorUid == request.auth.uid);
-      allow write: if false;
+      allow read: if true;
+      allow create: if isDoctor();
+      allow update: if hasAdminPermission('schedules') || isMainAdmin();
+      allow delete: if false;
     }
 
     match /adminMessages/{docId} {
@@ -203,13 +266,13 @@ service cloud.firestore {
     }
 
     match /beds/{docId} {
-      allow read: if isAdmin() || isReceptionist();
-      allow write: if false;
+      allow read: if isAdmin() || isReceptionist() || hasRole('nursing');
+      allow write: if hasAdminPermission('beds') || isMainAdmin();
     }
 
     match /labServices/{docId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if hasAdminPermission('lab') || isMainAdmin();
     }
 
     match /labBookings/{docId} {
@@ -254,10 +317,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Audit, Activity, Backup, Export Logs: Append-only via Backend Admin SDK
+    // Audit, Activity, Backup, Export Logs: Append-only
     match /auditLogs/{docId} {
       allow read: if hasAdminPermission('auditLogs');
-      allow write: if false;
+      allow create: if isAdmin();
+      allow update, delete: if false;
     }
 
     match /receptionistActivity/{docId} {

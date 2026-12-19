@@ -3,24 +3,45 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { PageLoader } from './Skeletons.jsx';
+import { RoleLoginGate } from './RoleLoginGate.jsx';
 
 export function ProtectedRoute({ allowedRoles, requiredPermission = null, children }) {
   const { firebaseUser, userRecord, needsOnboarding, loading, hasAdminPermission } = useAuth();
   const location = useLocation();
+  const primaryRole = allowedRoles[0];
 
   if (loading) {
     return <PageLoader label="Verifying your MediNest session..." />;
   }
 
   if (!firebaseUser) {
+    if (primaryRole !== 'patient') {
+      return <RoleLoginGate expectedRole={primaryRole} />;
+    }
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   if (needsOnboarding) {
+    if (primaryRole !== 'patient') {
+      return (
+        <RoleLoginGate
+          expectedRole={primaryRole}
+          wrongRoleMessage="Your Google account is not registered as authorized hospital staff."
+        />
+      );
+    }
     return <Navigate to="/register" replace />;
   }
 
   if (!userRecord || !allowedRoles.includes(userRecord.role)) {
+    if (primaryRole !== 'patient') {
+      return (
+        <RoleLoginGate
+          expectedRole={primaryRole}
+          wrongRoleMessage={`Current account role (${userRecord?.role || 'unassigned'}) cannot open the ${primaryRole} portal.`}
+        />
+      );
+    }
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
         <div className="card-surface p-8 text-center">

@@ -4,6 +4,7 @@ import { db as firestoreDb, isFirebaseConfigured } from '../config/firebase.js';
 import { api } from '../services/api.js';
 import { useAuth } from './AuthContext.jsx';
 import { useTranslator } from '../i18n/translations.js';
+import { STARTER_DEPARTMENTS, STARTER_DOCTORS } from '../config/catalogSeedData.js';
 
 const AppContext = createContext(null);
 
@@ -103,8 +104,8 @@ export function AppProvider({ children }) {
       const { data } = await api.get('/public/bootstrap');
       setHospitalSettings({ ...FALLBACK_HOSPITAL, ...(data.hospitalSettings || {}) });
       setWebsiteSettings({ ...FALLBACK_WEBSITE, ...(data.websiteSettings || {}) });
-      setDepartments(data.departments || []);
-      setDoctors(data.doctors || []);
+      setDepartments(data.departments?.length ? data.departments : STARTER_DEPARTMENTS);
+      setDoctors(data.doctors?.length ? data.doctors : STARTER_DOCTORS);
       setServices(data.services || []);
       setLabServices(data.labServices || []);
       setBackendOffline(false);
@@ -122,12 +123,18 @@ export function AppProvider({ children }) {
           ]);
           if (hSnap.exists()) setHospitalSettings({ ...FALLBACK_HOSPITAL, ...hSnap.data() });
           if (wSnap.exists()) setWebsiteSettings({ ...FALLBACK_WEBSITE, ...wSnap.data() });
-          setDepartments(dSnap.docs.map((d) => d.data()));
-          setDoctors(docSnap.docs.map((d) => d.data()));
+          const fsDepts = dSnap.docs.map((d) => d.data());
+          const fsDocs = docSnap.docs.map((d) => d.data());
+          setDepartments(fsDepts.length ? fsDepts : STARTER_DEPARTMENTS);
+          setDoctors(fsDocs.length ? fsDocs : STARTER_DOCTORS);
           setServices(sSnap.docs.map((d) => d.data()));
         } catch {
-          // Keep clean empty catalog
+          setDepartments(STARTER_DEPARTMENTS);
+          setDoctors(STARTER_DOCTORS);
         }
+      } else {
+        setDepartments(STARTER_DEPARTMENTS);
+        setDoctors(STARTER_DOCTORS);
       }
     } finally {
       setCatalogLoading(false);

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Portal | MediNest</title>
+    <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+    <link rel="stylesheet" href="../css/styles.css" />
+    <link rel="stylesheet" href="./css/admin.css" />
+  </head>
+  <body>
+    <!-- Dedicated Admin Email/Password Gate -->
+    <div id="admin-login-screen" class="admin-login-wrap">
+      <div class="card admin-login-card">
+        <div style="display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--mn-border); padding-bottom:14px;">
+          <img src="../assets/logo.png" alt="MediNest" style="width:42px; height:42px; border-radius:8px; border:1px solid var(--mn-border);" />
+          <div>
+            <h1 style="font-size:18px;">MediNest Admin Portal</h1>
+            <p style="font-size:12px; color:var(--mn-muted);">Authorized Hospital Administrators Only</p>
+          </div>
+        </div>
+        <p id="admin-login-err" class="notice-banner notice-error hidden" style="margin-top:14px;"></p>
+        <form id="admin-login-form" style="margin-top:16px; display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <label class="label" for="adm-email">Admin Email ID</label>
+            <input type="email" id="adm-email" class="input" placeholder="Enter Admin Email ID" required />
+          </div>
+          <div>
+            <label class="label" for="adm-pass">Password</label>
+            <input type="password" id="adm-pass" class="input" placeholder="Enter Password" required />
+          </div>
+          <button type="submit" id="adm-login-btn" class="btn btn-primary" style="width:100%;">Sign In to Admin Panel</button>
+        </form>
+        <div style="margin-top:16px; text-align:center;">
+          <a href="../index.html" style="font-size:12px; color:var(--mn-primary-deep); font-weight:600;">Return to Public Website</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin Dashboard Shell -->
+    <div id="admin-app" class="dash-layout hidden">
+      <aside id="adm-sidebar" class="dash-sidebar">
+        <div style="padding:16px; border-bottom:1px solid var(--mn-border); display:flex; align-items:center; gap:10px;">
+          <img src="../assets/logo.png" alt="MediNest" style="width:34px; height:34px; border-radius:6px;" />
+          <div>
+            <p style="font-size:14px; font-weight:800; color:var(--mn-primary-deep);">MediNest</p>
+            <p id="adm-role-label" style="font-size:11px; color:var(--mn-muted); font-weight:700;">ADMIN PANEL</p>
+          </div>
+        </div>
+        <nav id="adm-nav" class="dash-nav"></nav>
+        <div style="padding:14px; border-top:1px solid var(--mn-border);">
+          <p id="adm-user-email" style="font-size:12px; font-weight:700; margin-bottom:8px; word-break:break-all;"></p>
+          <button type="button" id="adm-logout-btn" class="btn btn-danger btn-sm" style="width:100%;">Logout</button>
+        </div>
+      </aside>
+
+      <div class="dash-main">
+        <header class="dash-topbar">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button type="button" id="adm-menu-btn" class="hamburger-btn">Menu</button>
+            <h2 id="adm-page-title" style="font-size:18px;">Dashboard</h2>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <a href="../index.html" class="btn btn-secondary btn-sm">Public Site</a>
+          </div>
+        </header>
+        <main id="adm-content" class="dash-content"></main>
+      </div>
+    </div>
+
+    <script type="module" src="./js/admin.js"></script>
+  </body>
+</html>

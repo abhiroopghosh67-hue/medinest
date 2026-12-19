@@ -1,0 +1,44 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MediNest Nursing Station Portal</title>
+    <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+    <link rel="stylesheet" href="../css/styles.css" />
+    <link rel="stylesheet" href="./css/nursing.css" />
+  </head>
+  <body>
+    <div id="stf-login-screen" class="stf-login-wrap">
+      <div class="card stf-login-card">
+        <h1 style="font-size:18px;">MediNest Nursing Station Portal</h1>
+        <p style="font-size:12px; color:var(--mn-muted); margin-top:4px;">Sign in with your authorized Email ID and Password</p>
+        <p id="stf-login-err" class="notice-banner notice-error hidden" style="margin-top:12px;"></p>
+        <form id="stf-login-form" style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
+          <input type="email" id="stf-email" class="input" placeholder="Email ID" required />
+          <input type="password" id="stf-pass" class="input" placeholder="Password" required />
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="stf-app" class="dash-layout hidden">
+      <aside id="stf-sidebar" class="dash-sidebar">
+        <div style="padding:16px; border-bottom:1px solid var(--mn-border);">
+          <p style="font-size:14px; font-weight:800; color:var(--mn-primary-deep);">MediNest Nursing Station Portal</p>
+        </div>
+        <div style="padding:14px; margin-top:auto; border-top:1px solid var(--mn-border);">
+          <button type="button" id="stf-logout-btn" class="btn btn-danger btn-sm" style="width:100%;">Logout</button>
+        </div>
+      </aside>
+      <div class="dash-main">
+        <header class="dash-topbar">
+          <h2 style="font-size:18px;">MediNest Nursing Station Portal</h2>
+          <a href="../index.html" class="btn btn-secondary btn-sm">Public Site</a>
+        </header>
+        <main id="stf-content" class="dash-content"></main>
+      </div>
+    </div>
+    <script type="module" src="./js/nursing.js"></script>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+﻿/* Role-specific stylesheet for admin portal */
+body[data-medinest-role="admin"] {
+  min-height: 100vh;
+}

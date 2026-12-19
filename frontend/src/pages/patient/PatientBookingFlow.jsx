@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, CreditCard, Clock } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext.jsx';
 import { api, getApiError } from '../../services/api.js';
+import { generateLocalDoctorSlots } from '../../utils/slotEngine.js';
 import { EmptyState, PageLoader } from '../../components/Skeletons.jsx';
 
 export function PatientBookingFlow({
@@ -37,9 +38,11 @@ export function PatientBookingFlow({
     api
       .get(`/public/doctors/${doctorId}/slots?date=${date}`)
       .then(({ data }) => setSlotData(data))
-      .catch((err) => notify(getApiError(err, 'Failed to fetch doctor slots.'), 'error'))
+      .catch(() => {
+        if (selectedDoctor) setSlotData(generateLocalDoctorSlots(selectedDoctor, date));
+      })
       .finally(() => setLoadingSlots(false));
-  }, [doctorId, date, notify]);
+  }, [doctorId, date, selectedDoctor]);
 
   if (websiteSettings.maintenanceMode) {
     return (

@@ -20,19 +20,17 @@
    - Copy the `project_id`, `client_email`, and `private_key` into `backend/.env` (use [backend/.env.example](file:///c:/Users/SANGITA%20MONDAL/OneDrive/Desktop/medinestt/backend/.env.example) as the template).
    - Never commit `.env` or `serviceAccountKey.json` to GitHub.
 
-## 2. Provision the Main Admin Account & Optional Demo Data
+## 2. Provision the Main Admin Account & Catalog
 
-1. Create `backend/.env` from `backend/.env.example` (default Main Admin email: `abhiroopghosh67@gmail.com`, Hospital Phone/WhatsApp: `+91 9330186436`).
-2. Set `MAIN_ADMIN_EMAIL`, `MAIN_ADMIN_PASSWORD`, and `MAIN_ADMIN_NAME`.
-3. Run:
+1. Your Main Admin account (`arghadeepg619@gmail.com`, UID `WNgUy2JHXkTP0zVOOU5hxJVD4RD3`) is recognized automatically by both [firestore.rules](file:///c:/Users/SANGITA%20MONDAL/OneDrive/Desktop/medinestt/firestore.rules) and [auth.js](file:///c:/Users/SANGITA%20MONDAL/OneDrive/Desktop/medinestt/backend/src/middleware/auth.js).
+2. Navigate directly to `/admin` (never shown on the Patient `/login` page) and sign in with your Email ID and Password.
+3. Inside the Admin Dashboard, click **Sync 24 Departments & 10 Doctors** to save all 24 hospital departments and 10 doctors (including Dr. Arbind Kumar, Dr. Abhirup Ghosh, Dr. Kanika Ghosh, and 7 more) to Cloud Firestore.
+4. Creating Doctors, Receptionists, Restricted Admins, or Department Staff from `/admin` automatically creates their user in Firebase Authentication (Email/Password) and saves their role record in Firestore.
+5. Optionally, when running the Node.js backend with a Service Account key in `backend/.env`, you can run:
    ```bash
    npm --prefix backend run seed:admin
-   ```
-4. Optionally seed clearly labeled demonstration data (`isDemo: true`) across all 8 roles (Patient, Doctor, Receptionist, Admin, Lab, Pharmacy, Billing, Nursing):
-   ```bash
    npm --prefix backend run seed:demo
    ```
-5. Sign in at `/login` using the **Staff & Admin Portal** tab. Only accounts provisioned in `users/{uid}` can access staff portals.
 
 ## 3. Local Development
 

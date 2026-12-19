@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MediNest | Smart Hospital Management System</title>
+    <meta name="description" content="MediNest: One Patient. One Platform. Complete Healthcare Management. Select a department, choose your doctor, and book verified time slots." />
+    <meta name="theme-color" content="#1D5F5B" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MediNest Hospital" />
+    <meta property="og:title" content="MediNest | Care That Feels Like Home" />
+    <meta property="og:description" content="Book verified specialist appointments, track your live consultation queue, and access digital prescriptions and invoices." />
+    <meta property="og:image" content="./assets/og-image.png" />
+    <link rel="stylesheet" href="./css/styles.css" />
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0ZSZ4MLZHV"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0ZSZ4MLZHV', { anonymize_ip: true });
+    </script>
+  </head>
+  <body>
+    <div id="maintenance-banner" class="notice-banner notice-warn hidden" style="border-radius:0; text-align:center;"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="./index.html" class="brand-link">
+          <img src="./assets/logo.png" alt="MediNest Logo" />
+          <div>
+            <span class="brand-title" id="hdr-hospital-name">MediNest Hospital</span>
+            <span class="brand-sub" id="hdr-tagline">Care that feels like home</span>
+          </div>
+        </a>
+
+        <nav class="nav-links">
+          <a href="#home" class="active">Home</a>
+          <a href="#about">About Us</a>
+          <a href="#departments">Departments</a>
+          <a href="#doctors">Find Doctors</a>
+          <a href="#services">Services</a>
+          <a href="#emergency">Emergency</a>
+          <a href="#contact">Contact</a>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" id="a11y-large-btn" class="btn btn-secondary btn-sm" title="Large Text Mode">A+</button>
+          <select id="lang-select" class="input" style="width:auto; padding:6px 10px; font-size:12px;" aria-label="Language">
+            <option value="en">EN</option>
+            <option value="bn">বাংলা</option>
+            <option value="hi">हिन्दी</option>
+          </select>
+          <a href="./login.html" id="hdr-login-btn" class="btn btn-secondary btn-sm">Login / My Account</a>
+          <a href="#booking-flow" class="btn btn-primary btn-sm">Book Appointment</a>
+        </div>
+
+        <button type="button" id="mobile-menu-toggle" class="hamburger-btn" aria-label="Menu">Menu</button>
+      </div>
+
+      <div id="mobile-menu" class="mobile-menu hidden">
+        <a href="#home">Home</a>
+        <a href="#about">About Us</a>
+        <a href="#departments">Departments</a>
+        <a href="#doctors">Find Doctors</a>
+        <a href="#services">Services</a>
+        <a href="#emergency">Emergency</a>
+        <a href="#contact">Contact</a>
+        <a href="./login.html" class="btn btn-secondary btn-sm">Patient Google Login</a>
+        <a href="#booking-flow" class="btn btn-primary btn-sm">Book Appointment</a>
+      </div>
+    </header>
+
+    <main>
+      <!-- Hero -->
+      <section id="home" style="background:#FFFFFF; border-bottom:1px solid var(--mn-border); padding:44px 0;">
+        <div class="container grid-2" style="align-items:center; gap:32px;">
+          <div>
+            <span class="badge badge-mint">One Patient. One Platform. Complete Healthcare Management</span>
+            <h1 id="hero-title" style="font-size:38px; line-height:1.15; margin-top:14px;">
+              Structured Healthcare Delivery for Every Patient
+            </h1>
+            <p id="hero-subtitle" style="color:var(--mn-muted); margin-top:14px; font-size:16px;">
+              Select a clinical department, choose your specialist doctor, pick an available time slot, and track your live consultation queue in one secure platform.
+            </p>
+            <div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:24px;">
+              <a href="#booking-flow" class="btn btn-primary">Select Department &amp; Book</a>
+              <a href="#doctors" class="btn btn-secondary">Browse All Doctors</a>
+              <a href="./login.html" class="btn btn-secondary">Patient Google Login</a>
+            </div>
+          </div>
+          <div class="card" style="background:var(--mn-canvas); text-align:center;">
+            <img src="./assets/logo.png" alt="MediNest Care" style="width:190px; height:190px; object-fit:contain; margin:0 auto;" />
+            <p style="font-weight:700; color:var(--mn-primary-deep); margin-top:10px;">MediNest Hospital</p>
+            <p id="hero-hours" style="font-size:12px; color:var(--mn-muted); margin-top:4px;">08:00 AM - 09:00 PM (Emergency 24x7)</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick Info -->
+      <section class="container" style="padding-top:28px; padding-bottom:20px;">
+        <div class="grid-5">
+          <div class="card"><p style="font-size:11px; color:var(--mn-muted); font-weight:700;">DEPARTMENTS</p><p id="stat-depts" style="font-size:24px; font-weight:800; margin-top:6px;">24</p></div>
+          <div class="card"><p style="font-size:11px; color:var(--mn-muted); font-weight:700;">ACTIVE DOCTORS</p><p id="stat-docs" style="font-size:24px; font-weight:800; margin-top:6px;">10</p></div>
+          <div class="card"><p style="font-size:11px; color:var(--mn-muted); font-weight:700;">HOSPITAL PHONE</p><p id="stat-phone" style="font-size:14px; font-weight:700; margin-top:8px;">+91 9330186436</p></div>
+          <div class="card" style="border-color:#FECACA; background:#FEF2F2;"><p style="font-size:11px; color:var(--mn-danger); font-weight:700;">EMERGENCY</p><p id="stat-emerg" style="font-size:14px; font-weight:700; margin-top:8px;">+91 9330186436</p></div>
+          <div class="card"><p style="font-size:11px; color:var(--mn-muted); font-weight:700;">OFFICIAL EMAIL</p><p id="stat-email" style="font-size:13px; font-weight:700; margin-top:8px; word-break:break-all;">abhiroopghosh67@gmail.com</p></div>
+        </div>
+      </section>
+
+      <!-- Guided Department -> Doctor -> Doctor Folder -> Slot Flow -->
+      <section id="booking-flow" class="container" style="padding-top:16px; padding-bottom:32px;">
+        <div class="card" style="border-color:var(--mn-mint-strong);">
+          <span class="badge badge-mint">Guided Appointment Selection</span>
+          <h2 style="font-size:22px; margin-top:10px;">1. Select Department -> 2. Choose Doctor -> 3. Open Doctor Slot Folder</h2>
+          <p style="font-size:13px; color:var(--mn-muted); margin-top:4px;">
+            Choose a department first to see assigned doctors, then click a doctor to open their dedicated folder and select an available time slot.
+          </p>
+
+          <div class="grid-2" style="margin-top:18px;">
+            <div>
+              <label class="label" for="flow-dept-select">Step 1: Select Hospital Department</label>
+              <select id="flow-dept-select" class="input"></select>
+            </div>
+            <div>
+              <label class="label" for="flow-doc-select">Step 2: Select Doctor in Department</label>
+              <select id="flow-doc-select" class="input"></select>
+            </div>
+          </div>
+
+          <div id="flow-doc-preview" style="margin-top:16px; padding:14px; border-radius:8px; background:var(--mn-canvas); border:1px solid var(--mn-border); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+            <div>
+              <p id="flow-doc-name" style="font-weight:700; font-size:15px;">Select a doctor above</p>
+              <p id="flow-doc-meta" style="font-size:12px; color:var(--mn-muted);"></p>
+            </div>
+            <a id="flow-doc-go" href="./doctor/dr-arbind-kumar/index.html" class="btn btn-primary btn-sm">Open Doctor Folder &amp; Time Slots</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- About -->
+      <section id="about" class="container" style="padding-bottom:32px;">
+        <div class="card grid-3">
+          <div>
+            <p style="font-size:11px; font-weight:700; color:var(--mn-primary);">ABOUT MEDINEST</p>
+            <h2 style="font-size:22px; margin-top:6px;">Transparent Clinical Operations</h2>
+            <p id="about-text" style="font-size:14px; color:var(--mn-muted); margin-top:8px;">
+              MediNest connects patients, doctors, reception desks, diagnostics, and pharmacy workflows on one unified platform.
+            </p>
+          </div>
+          <div style="background:var(--mn-canvas); padding:16px; border-radius:8px; border:1px solid var(--mn-border);">
+            <h3 style="font-size:16px;">Our Mission</h3>
+            <p style="font-size:13px; color:var(--mn-muted); margin-top:6px;">Deliver timely outpatient and inpatient care with accurate scheduling, verified queues, and clear billing.</p>
+          </div>
+          <div style="background:var(--mn-mint); padding:16px; border-radius:8px; border:1px solid var(--mn-mint-strong);">
+            <h3 style="font-size:16px;">Our Vision</h3>
+            <p style="font-size:13px; color:var(--mn-primary-deep); margin-top:6px;">One Patient. One Platform. Complete Healthcare Management.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 24 Departments -->
+      <section id="departments" class="container" style="padding-bottom:36px;">
+        <div style="display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div>
+            <p style="font-size:11px; font-weight:700; color:var(--mn-primary);">24 CLINICAL SPECIALTIES</p>
+            <h2 style="font-size:24px;">Hospital Departments</h2>
+          </div>
+          <input type="text" id="dept-search" class="input" style="max-width:260px;" placeholder="Filter departments..." />
+        </div>
+        <div id="departments-grid" class="grid-3"></div>
+      </section>
+
+      <!-- Doctors Directory -->
+      <section id="doctors" class="container" style="padding-bottom:36px;">
+        <div style="display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div>
+            <p style="font-size:11px; font-weight:700; color:var(--mn-primary);">MEDICAL SPECIALISTS</p>
+            <h2 style="font-size:24px;">Find Doctors &amp; Book Slots</h2>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <input type="text" id="doc-search" class="input" style="width:220px;" placeholder="Search doctor..." />
+            <select id="doc-dept-filter" class="input" style="width:220px;"></select>
+          </div>
+        </div>
+        <div id="doctors-grid" class="grid-3"></div>
+      </section>
+
+      <!-- Services & Lab -->
+      <section id="services" class="container" style="padding-bottom:36px;">
+        <p style="font-size:11px; font-weight:700; color:var(--mn-primary);">DIAGNOSTICS &amp; CARE</p>
+        <h2 style="font-size:24px; margin-bottom:16px;">Hospital &amp; Laboratory Services</h2>
+        <div id="services-grid" class="grid-4"></div>
+      </section>
+
+      <!-- Emergency -->
+      <section id="emergency" class="container" style="padding-bottom:36px;">
+        <div class="card" style="background:#FEF2F2; border-color:#FECACA;">
+          <div class="grid-2" style="align-items:center;">
+            <div>
+              <span class="badge badge-danger">24x7 Emergency Assistance</span>
+              <h2 style="font-size:22px; margin-top:10px;">Emergency &amp; Ambulance Information</h2>
+              <p style="font-size:14px; color:var(--mn-muted); margin-top:8px;">
+                For life-threatening emergencies, call our emergency desk immediately at <strong>+91 9330186436</strong> or contact your local official emergency service.
+              </p>
+              <p style="font-size:13px; margin-top:8px;">Address: MediNest Healthcare Campus, Sector 5, Kolkata, India</p>
+            </div>
+            <div class="card" style="border-color:#FECACA;">
+              <p style="font-size:12px; color:var(--mn-muted);">Emergency Desk &amp; Ambulance</p>
+              <p style="font-size:22px; font-weight:800; color:var(--mn-danger); margin-top:4px;">+91 9330186436</p>
+              <p style="font-size:12px; color:var(--mn-muted); margin-top:8px;">Email: abhiroopghosh67@gmail.com</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Contact & AI Assistant -->
+      <section id="contact" class="container" style="padding-bottom:56px;">
+        <div class="grid-2">
+          <div class="card">
+            <h2 style="font-size:22px;">Contact MediNest</h2>
+            <p style="font-size:14px; color:var(--mn-muted); margin-top:10px;">Address: MediNest Healthcare Campus, Sector 5, Kolkata, India</p>
+            <p style="font-size:14px; margin-top:6px;">Phone / WhatsApp: <strong>+91 9330186436</strong></p>
+            <p style="font-size:14px; margin-top:6px;">Email: <strong>abhiroopghosh67@gmail.com</strong></p>
+            <iframe
+              title="MediNest Map"
+              src="https://maps.google.com/maps?q=Kolkata&t=&z=13&ie=UTF8&iwloc=&output=embed"
+              style="width:100%; height:240px; border:1px solid var(--mn-border); border-radius:8px; margin-top:16px;"
+              loading="lazy"
+            ></iframe>
+          </div>
+
+          <form id="contact-form" class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <h3 style="font-size:18px;">Send an Inquiry</h3>
+            <input type="text" id="cnt-name" class="input" placeholder="Full Name" required />
+            <input type="email" id="cnt-email" class="input" placeholder="Email Address" required />
+            <input type="tel" id="cnt-phone" class="input" placeholder="Mobile Number" />
+            <input type="text" id="cnt-subject" class="input" placeholder="Subject" required />
+            <textarea id="cnt-message" rows="4" class="input" placeholder="Your message..." required></textarea>
+            <button type="submit" class="btn btn-primary">Send Message</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <a href="https://wa.me/919330186436?text=Hello%20MediNest%20Hospital%2C%20I%20need%20appointment%20help." target="_blank" rel="noopener noreferrer" class="wa-float">
+      WhatsApp +91 9330186436
+    </a>
+
+    <footer style="background:#FFFFFF; border-top:1px solid var(--mn-border); padding:28px 0;">
+      <div class="container" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px; font-size:12px; color:var(--mn-muted);">
+        <div>
+          <strong style="color:var(--mn-primary-deep);">MediNest Hospital</strong> | Care that feels like home | +91 9330186436 | abhiroopghosh67@gmail.com
+        </div>
+        <div style="display:flex; gap:16px;">
+          <a href="./privacy-policy.html">Privacy Policy</a>
+          <a href="./terms-and-conditions.html">Terms &amp; Conditions</a>
+          <a href="./login.html">Patient Login</a>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="./js/public-app.js"></script>
+  </body>
+</html>

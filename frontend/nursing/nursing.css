@@ -1,0 +1,4 @@
+﻿/* Role-specific stylesheet for nursing portal */
+body[data-medinest-role="nursing"] {
+  min-height: 100vh;
+}

@@ -22,10 +22,10 @@ import { PatientPanel } from './pages/patient/PatientPanel.jsx';
 import { DoctorPanel } from './pages/doctor/DoctorPanel.jsx';
 import { ReceptionistPanel } from './pages/receptionist/ReceptionistPanel.jsx';
 import { AdminPanel } from './pages/admin/AdminPanel.jsx';
-import { LabPanel } from './pages/staff/LabPanel.jsx';
-import { PharmacyPanel } from './pages/staff/PharmacyPanel.jsx';
-import { BillingPanel } from './pages/staff/BillingPanel.jsx';
-import { NursingPanel } from './pages/staff/NursingPanel.jsx';
+import { LabPanel } from './pages/lab/LabPanel.jsx';
+import { PharmacyPanel } from './pages/pharmacy/PharmacyPanel.jsx';
+import { BillingPanel } from './pages/billing/BillingPanel.jsx';
+import { NursingPanel } from './pages/nursing/NursingPanel.jsx';
 
 export default function App() {
   return (
