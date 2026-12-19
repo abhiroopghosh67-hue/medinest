@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function h4asRole(roleName) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().role == roleName
+        && userDoc().status == 'active';
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    function isMainAdmin() {
+      return isAdmin() && userDoc().isMainAdmin == true;
+    }
+
+    function hasAdminPermission(perm) {
+      return isMainAdmin() || (isAdmin() && perm in userDoc().permissions);
+    }
+
+    function isDoctor() {
+      return hasRole('doctor');
+    }
+
+    function isReceptionist() {
+      return hasRole('receptionist');
+    }
+
+    function isPatient() {
+      return hasRole('patient');
+    }
+
+    // Publicly readable configuration & catalog
+    match /hospitalSettings/{docId} {
+      allow read: if true;
+      allow write: if hasAdminPermission('settings') || hasAdminPermission('website');
+    }
+
+    match /websiteSettings/{docId} {
+      allow read: if true;
+      allow write: if hasAdminPermission('website') || hasAdminPermission('settings');
+    }
+
+    match /departments/{docId} {
+      allow read: if true;
+      allow write: if hasAdminPermission('departments');
+    }
+
+    match /services/{docId} {
+      allow read: if true;
+      allow write: if hasAdminPermission('services');
+    }
+
+    match /doctors/{docId} {
+      allow read: if true;
+      allow write: if hasAdminPermission('doctors');
+    }
+
+    match /schedules/{docId} {
+      allow read: if true;
+      allow write: if hasAdminPermission('schedules') || hasAdminPermission('doctors');
+    }
+
+    match /doctorAvailability/{docId} {
+      allow read: if true;
+      allow write: if hasAdminPermission('schedules') || hasAdminPermission('doctors');
+    }
+
+    match /mediaAssets/{docId} {
+      allow read: if resource.data.enabled == true || isAdmin() || isReceptionist();
+      allow write: if isAdmin() || isReceptionist();
+    }
+
+    // Users & RBAC profiles (role escalation strictly blocked from client)
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /admins/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /receptionists/{docId} {
+      allow read: if isAdmin() || (isReceptionist() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Patients: Receptionist can read demographics/contact (never clinical history), Doctor only via backend verification
+    match /patients/{patientId} {
+      allow read: if isAdmin()
+        || isReceptionist()
+        || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /familyMembers/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Appointments & Queues: All critical writes go through backend Admin SDK transactions
+    match /appointments/{appointmentId} {
+      allow read: if isAdmin()
+        || isReceptionist()
+        || (isDoctor() && resource.data.doctorUid == request.auth.uid)
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /queues/{queueId} {
+      allow read: if isAdmin() || isReceptionist() || isDoctor() || isSignedIn();
+      allow write: if false;
+    }
+
+    // Clinical Records & Prescriptions: Receptionist strictly DENIED
+    match /medicalRecords/{recordId} {
+      allow read: if hasAdminPermission('medicalRecords')
+        || (isDoctor() && resource.data.doctorUid == request.auth.uid)
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /prescriptions/{prescriptionId} {
+      allow read: if hasAdminPermission('prescriptions')
+        || (isDoctor() && resource.data.doctorUid == request.auth.uid)
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /medicineReminders/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Billing, Payments, Invoices, Refunds
+    match /invoices/{docId} {
+      allow read: if isAdmin()
+        || isReceptionist()
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /payments/{docId} {
+      allow read: if isAdmin()
+        || isReceptionist()
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /refunds/{docId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Notifications & Messages
+    match /notifications/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /leaveRequests/{docId} {
+      allow read: if isAdmin() || (isDoctor() && resource.data.doctorUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /adminMessages/{docId} {
+      allow read: if isAdmin() || (isDoctor() && resource.data.senderUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /complaints/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /feedback/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Admissions, Beds, Lab
+    match /admissions/{docId} {
+      allow read: if isAdmin() || isReceptionist() || (isDoctor() && resource.data.doctorUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /discharges/{docId} {
+      allow read: if isAdmin() || isReceptionist();
+      allow write: if false;
+    }
+
+    match /beds/{docId} {
+      allow read: if isAdmin() || isReceptionist();
+      allow write: if false;
+    }
+
+    match /labServices/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /labBookings/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /labReports/{docId} {
+      allow read: if isAdmin() || hasRole('lab') || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /pharmacyInventory/{docId} {
+      allow read: if isAdmin() || hasRole('pharmacy') || isDoctor();
+      allow write: if false;
+    }
+
+    match /medicineOrders/{docId} {
+      allow read: if isAdmin() || hasRole('pharmacy') || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /teleconsultations/{docId} {
+      allow read: if isAdmin()
+        || (isDoctor() && resource.data.doctorUid == request.auth.uid)
+        || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /nursingVitals/{docId} {
+      allow read: if isAdmin() || hasRole('nursing') || isDoctor();
+      allow write: if false;
+    }
+
+    match /nursingTasks/{docId} {
+      allow read: if isAdmin() || hasRole('nursing') || isDoctor();
+      allow write: if false;
+    }
+
+    match /billingDisputes/{docId} {
+      allow read: if isAdmin() || hasRole('billing') || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Audit, Activity, Backup, Export Logs: Append-only via Backend Admin SDK
+    match /auditLogs/{docId} {
+      allow read: if hasAdminPermission('auditLogs');
+      allow write: if false;
+    }
+
+    match /receptionistActivity/{docId} {
+      allow read: if hasAdminPermission('reports') || hasAdminPermission('receptionists');
+      allow write: if false;
+    }
+
+    match /backupLogs/{docId} {
+      allow read: if hasAdminPermission('backups');
+      allow write: if false;
+    }
+
+    match /exportLogs/{docId} {
+      allow read: if hasAdminPermission('reports') || hasAdminPermission('backups');
+      allow write: if false;
+    }
+
+    match /qrScanLogs/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

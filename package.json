@@ -1,0 +1,14 @@
+{
+  "name": "medinest-hms",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MediNest Smart Hospital Management System",
+  "scripts": {
+    "install:all": "npm --prefix frontend install && npm --prefix backend install",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm --prefix frontend run build",
+    "start:backend": "npm --prefix backend start",
+    "test:backend": "npm --prefix backend test"
+  }
+}

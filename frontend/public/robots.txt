@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /patient/
+Disallow: /doctor/
+Disallow: /receptionist/
+Disallow: /admin/
+
+Sitemap: https://codary.in/sitemap.xml
