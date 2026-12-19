@@ -21,16 +21,29 @@ import { CardGridSkeleton, EmptyState } from '../../components/Skeletons.jsx';
 
 export function HomePage() {
   const { hospitalSettings, websiteSettings, departments, doctors, services, catalogLoading, notify } = useApp();
-  const [contactForm, setContactForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
+  const [contactForm, setContactForm] = useState({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
   const [sendingContact, setSendingContact] = useState(false);
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
     setSendingContact(true);
     try {
-      await api.post('/public/contact', contactForm);
-      notify('Your inquiry has been submitted to our hospital desk.', 'success');
-      setContactForm({ name: '', email: '', phone: '', subject: '', message: '' });
+      const resp = await fetch('https://formspree.io/f/xljnwzny', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: contactForm.name,
+          username: contactForm.username,
+          email: contactForm.email,
+          mobile: contactForm.phone,
+          subject: contactForm.subject,
+          message: contactForm.message,
+        }),
+      });
+      if (!resp.ok) throw new Error('Formspree submission failed.');
+      api.post('/public/contact', contactForm).catch(() => {});
+      notify('Your inquiry has been forwarded to our email via Formspree.', 'success');
+      setContactForm({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
     } catch (err) {
       notify(getApiError(err, 'Unable to submit message.'), 'error');
     } finally {
@@ -398,6 +411,7 @@ export function HomePage() {
                 <label className="mb-1 block text-xs font-semibold text-ink">Full Name</label>
                 <input
                   type="text"
+                  name="name"
                   className="input-field"
                   value={contactForm.name}
                   onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
@@ -405,15 +419,26 @@ export function HomePage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink">Email Address</label>
+                <label className="mb-1 block text-xs font-semibold text-ink">Username (Optional)</label>
                 <input
-                  type="email"
+                  type="text"
+                  name="username"
                   className="input-field"
-                  value={contactForm.email}
-                  onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                  required
+                  value={contactForm.username}
+                  onChange={(e) => setContactForm({ ...contactForm, username: e.target.value })}
                 />
               </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ink">Email Address</label>
+              <input
+                type="email"
+                name="email"
+                className="input-field"
+                value={contactForm.email}
+                onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                required
+              />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>

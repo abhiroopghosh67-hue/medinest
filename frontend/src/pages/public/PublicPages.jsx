@@ -462,16 +462,29 @@ export function EmergencyPage() {
 
 export function ContactPage() {
   const { hospitalSettings, notify } = useApp();
-  const [form, setForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
+  const [form, setForm] = useState({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
   const [loading, setLoading] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.post('/public/contact', form);
-      notify('Message sent to MediNest support desk.', 'success');
-      setForm({ name: '', email: '', phone: '', subject: '', message: '' });
+      const resp = await fetch('https://formspree.io/f/xljnwzny', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name,
+          username: form.username,
+          email: form.email,
+          mobile: form.phone,
+          subject: form.subject,
+          message: form.message,
+        }),
+      });
+      if (!resp.ok) throw new Error('Formspree submission failed.');
+      api.post('/public/contact', form).catch(() => {});
+      notify('Message sent to our email via Formspree.', 'success');
+      setForm({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
     } catch (err) {
       notify(getApiError(err), 'error');
     } finally {
@@ -496,11 +509,12 @@ export function ContactPage() {
         </div>
         <form onSubmit={submit} className="card-surface space-y-4 p-6">
           <h2 className="text-lg font-bold text-ink">Write to Us</h2>
-          <input type="text" placeholder="Your Name" className="input-field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <input type="email" placeholder="Your Email" className="input-field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          <input type="tel" placeholder="Phone Number" className="input-field" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          <input type="text" placeholder="Subject" className="input-field" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} required />
-          <textarea rows={4} placeholder="Message" className="input-field" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required />
+          <input type="text" name="name" placeholder="Your Name" className="input-field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <input type="text" name="username" placeholder="Username (Optional)" className="input-field" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+          <input type="email" name="email" placeholder="Your Email" className="input-field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <input type="tel" name="mobile" placeholder="Mobile Number" className="input-field" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
+          <input type="text" name="subject" placeholder="Subject" className="input-field" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} required />
+          <textarea name="message" rows={4} placeholder="Message" className="input-field" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required />
           <button type="submit" disabled={loading} className="btn-primary">
             <Send className="h-4 w-4" />
             {loading ? 'Sending...' : 'Submit Inquiry'}

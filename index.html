@@ -232,14 +232,19 @@
             ></iframe>
           </div>
 
-          <form id="contact-form" class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <form id="contact-form" action="https://formspree.io/f/xljnwzny" method="POST" class="card" style="display:flex; flex-direction:column; gap:12px;">
             <h3 style="font-size:18px;">Send an Inquiry</h3>
-            <input type="text" id="cnt-name" class="input" placeholder="Full Name" required />
-            <input type="email" id="cnt-email" class="input" placeholder="Email Address" required />
-            <input type="tel" id="cnt-phone" class="input" placeholder="Mobile Number" />
-            <input type="text" id="cnt-subject" class="input" placeholder="Subject" required />
-            <textarea id="cnt-message" rows="4" class="input" placeholder="Your message..." required></textarea>
-            <button type="submit" class="btn btn-primary">Send Message</button>
+            <div class="grid-2">
+              <input type="text" id="cnt-name" name="name" class="input" placeholder="Full Name" required />
+              <input type="text" id="cnt-username" name="username" class="input" placeholder="Username (Optional)" />
+            </div>
+            <div class="grid-2">
+              <input type="email" id="cnt-email" name="email" class="input" placeholder="Email Address" required />
+              <input type="tel" id="cnt-phone" name="mobile" class="input" placeholder="Mobile Number" required />
+            </div>
+            <input type="text" id="cnt-subject" name="subject" class="input" placeholder="Subject" required />
+            <textarea id="cnt-message" name="message" rows="4" class="input" placeholder="Your message..." required></textarea>
+            <button type="submit" id="cnt-submit-btn" class="btn btn-primary">Send Message</button>
           </form>
         </div>
       </section>

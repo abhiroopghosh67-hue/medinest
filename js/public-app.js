@@ -282,22 +282,56 @@ function bindContactForm() {
   if (!form) return;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = $('cnt-submit-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+    }
+    const payload = {
+      name: $('cnt-name').value.trim(),
+      username: $('cnt-username')?.value.trim() || '',
+      email: $('cnt-email').value.trim(),
+      mobile: $('cnt-phone').value.trim(),
+      subject: $('cnt-subject').value.trim(),
+      message: $('cnt-message').value.trim(),
+    };
     try {
-      const contactId = makeRecordId('CNT');
-      await setDoc(doc(db, 'contactMessages', contactId), {
-        contactId,
-        name: $('cnt-name').value.trim(),
-        email: $('cnt-email').value.trim(),
-        phone: $('cnt-phone').value.trim(),
-        subject: $('cnt-subject').value.trim(),
-        message: $('cnt-message').value.trim(),
-        status: 'New',
-        createdAt: new Date().toISOString(),
+      const resp = await fetch('https://formspree.io/f/xljnwzny', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
       });
-      showToast('Inquiry submitted successfully.', 'success');
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData?.errors?.[0]?.message || 'Formspree submission failed.');
+      }
+
+      // Also archive in Firestore best-effort
+      try {
+        const contactId = makeRecordId('CNT');
+        await setDoc(doc(db, 'contactMessages', contactId), {
+          contactId,
+          ...payload,
+          phone: payload.mobile,
+          status: 'New',
+          createdAt: new Date().toISOString(),
+        });
+      } catch {
+        // Ignore silent Firestore archive error after successful email dispatch
+      }
+
+      showToast('Inquiry sent to our email via Formspree.', 'success');
       form.reset();
     } catch (err) {
       showToast(err.message || 'Could not submit inquiry right now.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Send Message';
+      }
     }
   });
 }
