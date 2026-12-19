@@ -464,10 +464,27 @@ export function ContactPage() {
   const { hospitalSettings, notify } = useApp();
   const [form, setForm] = useState({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
   const [loading, setLoading] = useState(false);
+  const [lastWaUrl, setLastWaUrl] = useState('');
 
   const submit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    const waDigits = String(hospitalSettings.whatsappNumber || '919330186436').replace(/[^\d]/g, '') || '919330186436';
+    const waText = [
+      'New MediNest Inquiry:',
+      `Name: ${form.name}`,
+      form.username ? `Username: ${form.username}` : null,
+      `Email: ${form.email}`,
+      `Mobile: ${form.phone}`,
+      `Subject: ${form.subject}`,
+      `Message: ${form.message}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const waUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
+    setLastWaUrl(waUrl);
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+
     try {
       const resp = await fetch('https://formspree.io/f/xljnwzny', {
         method: 'POST',
@@ -483,7 +500,7 @@ export function ContactPage() {
       });
       if (!resp.ok) throw new Error('Formspree submission failed.');
       api.post('/public/contact', form).catch(() => {});
-      notify('Message sent to our email via Formspree.', 'success');
+      notify('Message sent to Formspree & WhatsApp (+91 9330186436).', 'success');
       setForm({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
     } catch (err) {
       notify(getApiError(err), 'error');
@@ -515,10 +532,17 @@ export function ContactPage() {
           <input type="tel" name="mobile" placeholder="Mobile Number" className="input-field" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
           <input type="text" name="subject" placeholder="Subject" className="input-field" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} required />
           <textarea name="message" rows={4} placeholder="Message" className="input-field" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required />
-          <button type="submit" disabled={loading} className="btn-primary">
-            <Send className="h-4 w-4" />
-            {loading ? 'Sending...' : 'Submit Inquiry'}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" disabled={loading} className="btn-primary">
+              <Send className="h-4 w-4" />
+              {loading ? 'Sending...' : 'Submit Inquiry (Email & WhatsApp)'}
+            </button>
+            {lastWaUrl ? (
+              <a href={lastWaUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary text-xs">
+                Open in WhatsApp (+91 9330186436)
+              </a>
+            ) : null}
+          </div>
         </form>
       </div>
     </div>

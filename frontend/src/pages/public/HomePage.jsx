@@ -23,10 +23,27 @@ export function HomePage() {
   const { hospitalSettings, websiteSettings, departments, doctors, services, catalogLoading, notify } = useApp();
   const [contactForm, setContactForm] = useState({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
   const [sendingContact, setSendingContact] = useState(false);
+  const [lastWaUrl, setLastWaUrl] = useState('');
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
     setSendingContact(true);
+    const waDigits = String(hospitalSettings.whatsappNumber || '919330186436').replace(/[^\d]/g, '') || '919330186436';
+    const waText = [
+      'New MediNest Inquiry:',
+      `Name: ${contactForm.name}`,
+      contactForm.username ? `Username: ${contactForm.username}` : null,
+      `Email: ${contactForm.email}`,
+      `Mobile: ${contactForm.phone}`,
+      `Subject: ${contactForm.subject}`,
+      `Message: ${contactForm.message}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const waUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
+    setLastWaUrl(waUrl);
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+
     try {
       const resp = await fetch('https://formspree.io/f/xljnwzny', {
         method: 'POST',
@@ -42,7 +59,7 @@ export function HomePage() {
       });
       if (!resp.ok) throw new Error('Formspree submission failed.');
       api.post('/public/contact', contactForm).catch(() => {});
-      notify('Your inquiry has been forwarded to our email via Formspree.', 'success');
+      notify('Your inquiry has been submitted to Formspree & WhatsApp (+91 9330186436).', 'success');
       setContactForm({ name: '', username: '', email: '', phone: '', subject: '', message: '' });
     } catch (err) {
       notify(getApiError(err, 'Unable to submit message.'), 'error');
@@ -471,10 +488,17 @@ export function HomePage() {
                 required
               />
             </div>
-            <button type="submit" disabled={sendingContact} className="btn-primary">
-              <Send className="h-4 w-4" />
-              {sendingContact ? 'Sending...' : 'Send Message'}
-            </button>
+            <div className="flex flex-wrap gap-3">
+              <button type="submit" disabled={sendingContact} className="btn-primary">
+                <Send className="h-4 w-4" />
+                {sendingContact ? 'Sending...' : 'Send Message (Email & WhatsApp)'}
+              </button>
+              {lastWaUrl ? (
+                <a href={lastWaUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary text-xs">
+                  Open in WhatsApp (+91 9330186436)
+                </a>
+              ) : null}
+            </div>
           </form>
         </div>
       </section>

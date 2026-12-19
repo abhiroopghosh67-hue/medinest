@@ -277,12 +277,26 @@ async function loadFromFirestore() {
   renderServices();
 }
 
+function buildWhatsAppInquiryUrl(payload) {
+  const lines = [
+    'New MediNest Inquiry:',
+    `Name: ${payload.name}`,
+    payload.username ? `Username: ${payload.username}` : null,
+    `Email: ${payload.email}`,
+    `Mobile: ${payload.mobile}`,
+    `Subject: ${payload.subject}`,
+    `Message: ${payload.message}`,
+  ].filter(Boolean);
+  return `https://wa.me/919330186436?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
 function bindContactForm() {
   const form = $('contact-form');
   if (!form) return;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('cnt-submit-btn');
+    const waFallback = $('cnt-wa-fallback');
     if (btn) {
       btn.disabled = true;
       btn.textContent = 'Sending...';
@@ -295,6 +309,13 @@ function bindContactForm() {
       subject: $('cnt-subject').value.trim(),
       message: $('cnt-message').value.trim(),
     };
+    const waUrl = buildWhatsAppInquiryUrl(payload);
+    if (waFallback) {
+      waFallback.href = waUrl;
+      waFallback.classList.remove('hidden');
+    }
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+
     try {
       const resp = await fetch('https://formspree.io/f/xljnwzny', {
         method: 'POST',
@@ -320,17 +341,17 @@ function bindContactForm() {
           createdAt: new Date().toISOString(),
         });
       } catch {
-        // Ignore silent Firestore archive error after successful email dispatch
+        // Ignore silent Firestore archive error after successful dispatch
       }
 
-      showToast('Inquiry sent to our email via Formspree.', 'success');
+      showToast('Inquiry submitted to Formspree & WhatsApp (+91 9330186436).', 'success');
       form.reset();
     } catch (err) {
-      showToast(err.message || 'Could not submit inquiry right now.', 'error');
+      showToast(err.message || 'Could not submit inquiry via Formspree.', 'error');
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = 'Send Message';
+        btn.textContent = 'Send Message (Email & WhatsApp)';
       }
     }
   });
