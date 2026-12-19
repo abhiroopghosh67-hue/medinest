@@ -345,59 +345,177 @@ export function PatientPanel() {
             </div>
           )}
 
-          {activeTab === 'profile' && (
-            <form onSubmit={handleSaveProfile} className="card-surface max-w-3xl space-y-4 p-6">
-              <div className="border-b border-line pb-3">
-                <h2 className="text-lg font-bold text-ink">My Patient Profile</h2>
-                <p className="text-xs text-ink-muted">
-                  Patient ID: <strong>{patient?.patientId}</strong> | Google Sign-In Email:{' '}
-                  <strong>{patient?.authEmail || userRecord?.email}</strong>
-                </p>
+          {activeTab === 'profile' && (() => {
+            const upcomingApts = appointments.filter((a) => !['Completed', 'Cancelled'].includes(a.status));
+            const completedApts = appointments.filter((a) => a.status === 'Completed');
+            const pendingLabReqs = labBookings.filter((b) => !['Completed', 'Cancelled'].includes(b.status));
+            const readyReports = historyData.labReports || [];
+            const paidInvoices = (billingData.invoices || []).filter((i) => i.status === 'Paid');
+            const pendingInvoices = (billingData.invoices || []).filter((i) => i.status !== 'Paid' && i.status !== 'Refunded');
+            const openComplaints = complaints.filter((c) => !['Resolved', 'Closed'].includes(c.status));
+            return (
+              <div className="space-y-5">
+                <div className="card-surface p-5">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+                    <div>
+                      <h2 className="text-lg font-bold text-ink">{patient?.fullName || 'My Patient Profile'}</h2>
+                      <p className="text-xs text-ink-muted">
+                        Patient ID: <strong>{patient?.patientId}</strong> | Email: <strong>{patient?.authEmail || userRecord?.email}</strong> | Mobile: <strong>{patient?.mobile || 'Not set'}</strong>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => switchTab('book')} className="btn-primary text-xs">Book Appointment</button>
+                      <button type="button" onClick={() => switchTab('lab')} className="btn-secondary text-xs">Lab & Reports</button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="rounded-lg border border-line bg-canvas p-3">
+                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Total Bookings</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{appointments.length}</p>
+                      <p className="text-[11px] text-ink-muted">{upcomingApts.length} upcoming | {completedApts.length} completed</p>
+                    </div>
+                    <div className="rounded-lg border border-line bg-canvas p-3">
+                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Lab Reports & Requests</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{readyReports.length} Ready</p>
+                      <p className="text-[11px] text-ink-muted">{pendingLabReqs.length} pending in lab</p>
+                    </div>
+                    <div className="rounded-lg border border-line bg-canvas p-3">
+                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Payments Status</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{paidInvoices.length} Paid</p>
+                      <p className="text-[11px] text-ink-muted">{pendingInvoices.length} pending payment(s)</p>
+                    </div>
+                    <div className="rounded-lg border border-line bg-canvas p-3">
+                      <p className="text-[11px] font-semibold uppercase text-ink-muted">Prescriptions & Requests</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{(historyData.prescriptions || []).length} Rx</p>
+                      <p className="text-[11px] text-ink-muted">{openComplaints.length} open request(s)</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="card-surface p-5">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-ink">My Appointments & Schedule</h3>
+                      <button type="button" onClick={() => switchTab('appointments')} className="text-xs font-semibold text-primary hover:underline">Manage All</button>
+                    </div>
+                    {appointments.length === 0 ? (
+                      <p className="text-xs text-ink-muted">No appointments booked yet.</p>
+                    ) : (
+                      <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                        {appointments.map((apt) => (
+                          <div key={apt.appointmentId} className="rounded-lg border border-line bg-canvas p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-ink">{apt.doctorName}</span>
+                              <StatusBadge status={apt.status} />
+                            </div>
+                            <p className="mt-1 text-ink-muted">
+                              {apt.departmentName} | Date: <strong>{apt.appointmentDate}</strong> at <strong>{apt.slotTime}</strong>
+                            </p>
+                            <p className="mt-0.5 text-ink-muted">
+                              Payment: <strong>{apt.paymentStatus || (Number(apt.totalPaid || 0) >= Number(apt.consultationFee || 0) ? 'Paid' : 'Pending')}</strong> ({apt.totalPaid || 0}/{apt.consultationFee || 0} INR)
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="card-surface p-5">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-ink">Lab Reports & Pending Requests</h3>
+                      <button type="button" onClick={() => switchTab('lab')} className="text-xs font-semibold text-primary hover:underline">Open Lab Tab</button>
+                    </div>
+                    {labBookings.length === 0 && readyReports.length === 0 && openComplaints.length === 0 ? (
+                      <p className="text-xs text-ink-muted">No lab tests, reports, or pending requests yet.</p>
+                    ) : (
+                      <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                        {readyReports.map((rep) => (
+                          <div key={rep.reportId} className="rounded-lg border border-line bg-canvas p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-ink">Report: {rep.testName || rep.title}</span>
+                              <StatusBadge status={rep.status || 'Completed'} />
+                            </div>
+                            <p className="mt-1 text-ink-muted">Summary: {rep.summary || rep.findings || 'Report published by lab'}</p>
+                            {rep.reportUrl && (
+                              <a href={rep.reportUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block font-semibold text-primary underline">Open Report File</a>
+                            )}
+                          </div>
+                        ))}
+                        {pendingLabReqs.map((lb) => (
+                          <div key={lb.labBookingId} className="rounded-lg border border-line bg-canvas p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-ink">Lab Request: {lb.testName}</span>
+                              <StatusBadge status={lb.status} />
+                            </div>
+                            <p className="mt-1 text-ink-muted">Scheduled: {lb.scheduledDate} | {lb.homeSampleCollection ? 'Home Sample Collection' : 'Hospital Lab'}</p>
+                          </div>
+                        ))}
+                        {openComplaints.map((c) => (
+                          <div key={c.complaintId} className="rounded-lg border border-line bg-canvas p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-ink">Request: {c.category}</span>
+                              <StatusBadge status={c.status} />
+                            </div>
+                            <p className="mt-1 text-ink-muted">{c.description}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <form onSubmit={handleSaveProfile} className="card-surface max-w-3xl space-y-4 p-6">
+                  <div className="border-b border-line pb-3">
+                    <h3 className="text-base font-bold text-ink">Edit Personal Details</h3>
+                    <p className="text-xs text-ink-muted">Update your contact information, emergency contact, and medical profile details.</p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">Full Name</label>
+                      <input type="text" className="input-field" value={profileForm.fullName || ''} onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })} required />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">Mobile Number</label>
+                      <input type="tel" className="input-field" value={profileForm.mobile || ''} onChange={(e) => setProfileForm({ ...profileForm, mobile: e.target.value })} required />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">Contact Email</label>
+                      <input type="email" className="input-field" value={profileForm.contactEmail || ''} onChange={(e) => setProfileForm({ ...profileForm, contactEmail: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">Date of Birth</label>
+                      <input type="date" className="input-field" value={profileForm.dob || ''} onChange={(e) => setProfileForm({ ...profileForm, dob: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">Gender</label>
+                      <select className="input-field" value={profileForm.gender || 'Male'} onChange={(e) => setProfileForm({ ...profileForm, gender: e.target.value })}>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                        <option value="Prefer not to say">Prefer not to say</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">Blood Group</label>
+                      <input type="text" className="input-field" value={profileForm.bloodGroup || ''} onChange={(e) => setProfileForm({ ...profileForm, bloodGroup: e.target.value })} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-semibold text-ink">Residential Address</label>
+                      <input type="text" className="input-field" value={profileForm.address || ''} onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-semibold text-ink">Emergency Contact</label>
+                      <input type="text" className="input-field" value={profileForm.emergencyContact || ''} onChange={(e) => setProfileForm({ ...profileForm, emergencyContact: e.target.value })} />
+                    </div>
+                  </div>
+                  <button type="submit" disabled={savingProfile} className="btn-primary">
+                    {savingProfile ? 'Saving...' : t('common.save')}
+                  </button>
+                </form>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-ink">Full Name</label>
-                  <input type="text" className="input-field" value={profileForm.fullName || ''} onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })} required />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-ink">Mobile Number</label>
-                  <input type="tel" className="input-field" value={profileForm.mobile || ''} onChange={(e) => setProfileForm({ ...profileForm, mobile: e.target.value })} required />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-ink">Contact Email</label>
-                  <input type="email" className="input-field" value={profileForm.contactEmail || ''} onChange={(e) => setProfileForm({ ...profileForm, contactEmail: e.target.value })} />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-ink">Date of Birth</label>
-                  <input type="date" className="input-field" value={profileForm.dob || ''} onChange={(e) => setProfileForm({ ...profileForm, dob: e.target.value })} />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-ink">Gender</label>
-                  <select className="input-field" value={profileForm.gender || 'Male'} onChange={(e) => setProfileForm({ ...profileForm, gender: e.target.value })}>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                    <option value="Prefer not to say">Prefer not to say</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-ink">Blood Group</label>
-                  <input type="text" className="input-field" value={profileForm.bloodGroup || ''} onChange={(e) => setProfileForm({ ...profileForm, bloodGroup: e.target.value })} />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-ink">Residential Address</label>
-                  <input type="text" className="input-field" value={profileForm.address || ''} onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })} />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-ink">Emergency Contact</label>
-                  <input type="text" className="input-field" value={profileForm.emergencyContact || ''} onChange={(e) => setProfileForm({ ...profileForm, emergencyContact: e.target.value })} />
-                </div>
-              </div>
-              <button type="submit" disabled={savingProfile} className="btn-primary">
-                {savingProfile ? 'Saving...' : t('common.save')}
-              </button>
-            </form>
-          )}
+            );
+          })()}
 
           {activeTab === 'book' && (
             <PatientBookingFlow

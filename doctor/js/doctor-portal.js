@@ -17,6 +17,7 @@ import {
 } from '../../js/firebase-init.js';
 import { esc } from '../../js/imgbb-parser.js';
 import { downloadPrescriptionPdf } from '../../js/pdf-utils.js';
+import { STARTER_LAB_TESTS } from '../../js/catalog-data.js';
 
 const $ = (id) => document.getElementById(id);
 let currentUser = null;
@@ -25,10 +26,15 @@ let activeTab = 'dashboard';
 let appointments = [];
 let prescriptions = [];
 let leaves = [];
+let labBookings = [];
+let labReports = [];
+let selectedPatientId = '';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard & Live Queue' },
   { id: 'appointments', label: 'My Appointments' },
+  { id: 'patients', label: 'Assigned Patients 360' },
+  { id: 'lab', label: 'Lab Requests & Reports' },
   { id: 'prescribe', label: 'Create Prescription' },
   { id: 'prescriptions', label: 'Prescription History' },
   { id: 'leaves', label: 'Leave Requests' },
@@ -36,14 +42,19 @@ const NAV_ITEMS = [
 
 async function loadDoctorData() {
   if (!doctorProfile) return;
-  const [aptS, rxS, lvS] = await Promise.all([
+  const [aptS, rxS, lvS, lbS, lrS] = await Promise.all([
     getDocs(query(collection(db, 'appointments'), where('doctorId', '==', doctorProfile.doctorId))),
     getDocs(query(collection(db, 'prescriptions'), where('doctorId', '==', doctorProfile.doctorId))),
     getDocs(query(collection(db, 'leaveRequests'), where('doctorId', '==', doctorProfile.doctorId))),
+    getDocs(collection(db, 'labBookings')).catch(() => ({ docs: [] })),
+    getDocs(collection(db, 'labReports')).catch(() => ({ docs: [] })),
   ]);
   appointments = aptS.docs.map((d) => d.data()).sort((a, b) => `${b.date} ${b.slotStart}`.localeCompare(`${a.date} ${a.slotStart}`));
   prescriptions = rxS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   leaves = lvS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  const assignedPids = new Set(appointments.map((a) => a.patientId));
+  labBookings = lbS.docs.map((d) => d.data()).filter((b) => assignedPids.has(b.patientId) || b.doctorId === doctorProfile.doctorId).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  labReports = lrS.docs.map((d) => d.data()).filter((r) => assignedPids.has(r.patientId)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
 function renderNav() {
@@ -243,6 +254,159 @@ function renderView() {
       await loadDoctorData();
       renderView();
     });
+    return;
+  }
+
+  if (activeTab === 'lab') {
+    const patientMap = new Map();
+    appointments.forEach((a) => {
+      if (a.patientId && !patientMap.has(a.patientId)) {
+        patientMap.set(a.patientId, { patientId: a.patientId, patientName: a.patientName, patientUid: a.patientUid || '' });
+      }
+    });
+    const assignedPatients = Array.from(patientMap.values());
+
+    root.innerHTML = `
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; margin-bottom:18px;">
+        <form id="doc-lab-req-form" class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h3 style="font-size:17px;">Request Diagnostic Lab Test</h3>
+          <label style="font-size:12px; font-weight:600;">Assigned Patient</label>
+          <select id="dlr-pid" class="input" required>
+            <option value="">-- Select Patient --</option>
+            ${assignedPatients.map((p) => `<option value="${esc(p.patientId)}">${esc(p.patientName)} (${esc(p.patientId)})</option>`).join('')}
+          </select>
+          <label style="font-size:12px; font-weight:600;">Diagnostic Test</label>
+          <select id="dlr-test" class="input" required>
+            ${STARTER_LAB_TESTS.map((t) => `<option value="${esc(t.labServiceId)}">${esc(t.name)} (${t.price} INR)</option>`).join('')}
+          </select>
+          <label style="font-size:12px; font-weight:600;">Scheduled Date</label>
+          <input type="date" id="dlr-date" class="input" value="${today}" required />
+          <input type="text" id="dlr-notes" class="input" placeholder="Clinical indication / lab instructions" />
+          <button type="submit" class="btn btn-primary btn-sm">Send Test Request to Lab</button>
+        </form>
+
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Published Lab Reports (${labReports.length})</h3>
+          ${labReports.length ? labReports.map((r) => `
+            <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>${esc(r.testName || r.title)} - ${esc(r.patientName || r.patientId)}</strong>
+                <span class="badge badge-success">${esc(r.status || 'Completed')}</span>
+              </div>
+              <p style="color:var(--mn-muted); margin-top:4px;">${esc(r.summary || r.findings || '')}</p>
+              ${r.reportUrl && /^https:\/\//i.test(r.reportUrl) ? `<a href="${esc(r.reportUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--mn-primary); font-weight:600;">Open Report</a>` : ''}
+            </div>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No verified lab reports for your patients yet.</p>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:17px; margin-bottom:10px;">Lab Test Requests (${labBookings.length})</h3>
+        ${labBookings.length ? labBookings.map((b) => `
+          <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--mn-border); font-size:13px;">
+            <span><strong>${esc(b.testName)}</strong> for ${esc(b.patientName)} (${esc(b.patientId)}) on ${esc(b.scheduledDate)}</span>
+            <span class="badge ${b.status === 'Completed' ? 'badge-success' : 'badge-warn'}">${esc(b.status)}</span>
+          </div>
+        `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No diagnostic requests yet.</p>'}
+      </div>
+    `;
+
+    $('doc-lab-req-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pid = $('dlr-pid').value;
+      const pInfo = assignedPatients.find((p) => p.patientId === pid);
+      const testObj = STARTER_LAB_TESTS.find((t) => t.labServiceId === $('dlr-test').value) || STARTER_LAB_TESTS[0];
+      if (!pInfo) return;
+
+      const labBookingId = makeRecordId('MN-LB');
+      const now = new Date().toISOString();
+      await setDoc(doc(db, 'labBookings', labBookingId), {
+        labBookingId,
+        patientId: pInfo.patientId,
+        patientUid: pInfo.patientUid,
+        patientName: pInfo.patientName,
+        doctorId: doctorProfile.doctorId,
+        labServiceId: testObj.labServiceId,
+        testName: testObj.name,
+        category: testObj.category,
+        price: Number(testObj.price || 0),
+        scheduledDate: $('dlr-date').value,
+        homeSampleCollection: false,
+        collectionAddress: 'Hospital Diagnostic Center',
+        notes: $('dlr-notes').value.trim(),
+        status: 'Requested',
+        requestedByRole: 'doctor',
+        requestedByName: doctorProfile.name,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      if (pInfo.patientUid) {
+        const nid = makeRecordId('MN-NTF');
+        await setDoc(doc(db, 'notifications', nid), {
+          notificationId: nid,
+          userUid: pInfo.patientUid,
+          title: `Lab Test Ordered by ${doctorProfile.name}`,
+          message: `${testObj.name} has been requested for ${$('dlr-date').value}. Track status in Lab Tests & Reports.`,
+          category: 'lab',
+          read: false,
+          createdAt: now,
+        });
+      }
+
+      showToast('Lab request sent to Laboratory Staff.', 'success');
+      await loadDoctorData();
+      renderView();
+    });
+    return;
+  }
+
+  if (activeTab === 'patients') {
+    const patientMap = new Map();
+    appointments.forEach((a) => {
+      if (a.patientId && !patientMap.has(a.patientId)) {
+        patientMap.set(a.patientId, { patientId: a.patientId, patientName: a.patientName, patientMobile: a.patientMobile || '' });
+      }
+    });
+    const list = Array.from(patientMap.values());
+    const activePid = selectedPatientId || list[0]?.patientId || '';
+    const patApts = appointments.filter((a) => a.patientId === activePid);
+    const patRx = prescriptions.filter((r) => r.patientId === activePid);
+    const patLabB = labBookings.filter((b) => b.patientId === activePid);
+    const patLabR = labReports.filter((r) => r.patientId === activePid);
+
+    root.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Assigned Patients (${list.length})</h3>
+          ${list.length ? list.map((p) => `
+            <button type="button" class="btn ${p.patientId === activePid ? 'btn-primary' : 'btn-secondary'} btn-sm doc-pat-pick" data-pid="${esc(p.patientId)}" style="width:100%; justify-content:space-between; margin-bottom:6px;">
+              <span>${esc(p.patientName)} (${esc(p.patientId)})</span>
+              <span>${appointments.filter((a) => a.patientId === p.patientId).length} visit(s)</span>
+            </button>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No assigned patients yet.</p>'}
+        </div>
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Patient 360 Overview ${activePid ? `(${esc(activePid)})` : ''}</h3>
+          ${activePid ? `
+            <p style="font-size:12px; font-weight:700; margin-bottom:6px;">Appointments (${patApts.length})</p>
+            ${patApts.map((a) => `<p style="font-size:12px; color:var(--mn-muted); margin-bottom:4px;">${esc(a.date || a.appointmentDate)} ${esc(a.slotLabel || a.slotTime || '')} | ${esc(a.status)} | Payment: ${esc(a.paymentStatus)}</p>`).join('')}
+            <p style="font-size:12px; font-weight:700; margin:10px 0 6px;">Lab Requests &amp; Reports (${patLabB.length} req / ${patLabR.length} rep)</p>
+            ${patLabR.map((r) => `<p style="font-size:12px; margin-bottom:4px;"><strong>${esc(r.testName)}:</strong> ${esc(r.summary || r.status)}</p>`).join('')}
+            ${patLabB.filter((b) => b.status !== 'Completed').map((b) => `<p style="font-size:12px; color:var(--mn-muted); margin-bottom:4px;">Pending Lab: ${esc(b.testName)} (${esc(b.status)})</p>`).join('')}
+            <p style="font-size:12px; font-weight:700; margin:10px 0 6px;">Prescriptions (${patRx.length})</p>
+            ${patRx.map((r) => `<p style="font-size:12px; color:var(--mn-muted); margin-bottom:4px;">${esc(r.prescriptionId)}: ${esc(r.diagnosis)}</p>`).join('')}
+          ` : '<p style="font-size:13px; color:var(--mn-muted);">Select an assigned patient to view history.</p>'}
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('.doc-pat-pick').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        selectedPatientId = btn.dataset.pid;
+        renderView();
+      })
+    );
     return;
   }
 

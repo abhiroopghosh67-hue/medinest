@@ -14,7 +14,7 @@ import {
   makeRecordId,
   showToast,
 } from '../../js/firebase-init.js';
-import { STARTER_DEPARTMENTS, STARTER_DOCTORS, doctorSlug } from '../../js/catalog-data.js';
+import { STARTER_DEPARTMENTS, STARTER_DOCTORS, STARTER_LAB_TESTS, doctorSlug } from '../../js/catalog-data.js';
 import { esc } from '../../js/imgbb-parser.js';
 import { applySavedA11y, toggleLargeText, toggleHighContrast, getLang, setLang } from '../../js/i18n.js';
 import { downloadInvoicePdf, downloadPrescriptionPdf } from '../../js/pdf-utils.js';
@@ -25,35 +25,44 @@ const $ = (id) => document.getElementById(id);
 
 let patient = null;
 let activeTab = 'dashboard';
-let state = { appointments: [], prescriptions: [], invoices: [], labBookings: [], notifications: [], complaints: [] };
+let state = { appointments: [], prescriptions: [], invoices: [], labBookings: [], labReports: [], labServices: [], notifications: [], complaints: [] };
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'book', label: 'Book Appointment' },
   { id: 'appointments', label: 'My Appointments' },
   { id: 'queue', label: 'My Live Queue' },
+  { id: 'lab', label: 'Lab Tests & Reports' },
   { id: 'prescriptions', label: 'Prescription History' },
   { id: 'billing', label: 'Billing & Invoices' },
   { id: 'qr', label: 'My Patient ID & QR' },
   { id: 'profile', label: 'My Profile' },
+  { id: 'notifications', label: 'Notifications' },
   { id: 'complaints', label: 'Feedback & Complaints' },
   { id: 'settings', label: 'Language & Accessibility' },
 ];
 
 async function loadPatientData() {
   if (!patient) return;
-  const [aS, rxS, invS, lbS, cS] = await Promise.all([
+  const uid = auth.currentUser?.uid || patient.authUid || '';
+  const [aS, rxS, invS, lbS, lrS, lsS, nS, cS] = await Promise.all([
     getDocs(query(collection(db, 'appointments'), where('patientId', '==', patient.patientId))),
     getDocs(query(collection(db, 'prescriptions'), where('patientId', '==', patient.patientId))),
     getDocs(query(collection(db, 'invoices'), where('patientId', '==', patient.patientId))),
     getDocs(query(collection(db, 'labBookings'), where('patientId', '==', patient.patientId))),
+    getDocs(query(collection(db, 'labReports'), where('patientId', '==', patient.patientId))),
+    getDocs(collection(db, 'labServices')).catch(() => ({ docs: [] })),
+    uid ? getDocs(query(collection(db, 'notifications'), where('userUid', '==', uid))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] }),
     getDocs(query(collection(db, 'complaints'), where('patientId', '==', patient.patientId))),
   ]);
   state.appointments = aS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   state.prescriptions = rxS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   state.invoices = invS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  state.labBookings = lbS.docs.map((d) => d.data());
-  state.complaints = cS.docs.map((d) => d.data());
+  state.labBookings = lbS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.labReports = lrS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.labServices = lsS.docs.length ? lsS.docs.map((d) => d.data()) : STARTER_LAB_TESTS;
+  state.notifications = nS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.complaints = cS.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
 function renderNav() {
@@ -270,23 +279,254 @@ async function renderView() {
     return;
   }
 
-  if (activeTab === 'profile') {
+  if (activeTab === 'lab') {
+    const services = state.labServices.filter((s) => s.enabled !== false);
     root.innerHTML = `
-      <form id="pat-prof-form" class="card" style="max-width:560px; display:flex; flex-direction:column; gap:10px;">
-        <h3 style="font-size:17px;">My Profile (${esc(patient.patientId)})</h3>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; margin-bottom:20px;">
+        <form id="pat-lab-form" class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h3 style="font-size:17px;">Book Diagnostic / Lab Test</h3>
+          <label style="font-size:12px; font-weight:600;">Select Test</label>
+          <select id="pl-test" class="input" required>
+            ${services.map((s) => `<option value="${esc(s.labServiceId)}">${esc(s.name)} (${esc(s.price)} INR)</option>`).join('')}
+          </select>
+          <label style="font-size:12px; font-weight:600;">Preferred Date</label>
+          <input type="date" id="pl-date" class="input" value="${new Date().toISOString().slice(0, 10)}" required />
+          <label style="display:flex; align-items:center; gap:8px; font-size:12px;">
+            <input type="checkbox" id="pl-home" /> Request Home Sample Collection
+          </label>
+          <input type="text" id="pl-addr" class="input" placeholder="Collection address (if home sample)" value="${esc(patient.address || '')}" />
+          <input type="text" id="pl-notes" class="input" placeholder="Clinical notes or doctor referral (optional)" />
+          <button type="submit" class="btn btn-primary btn-sm">Submit Lab Request</button>
+        </form>
+
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Verified Lab Reports (${state.labReports.length})</h3>
+          ${state.labReports.length ? state.labReports.map((r) => `
+            <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <strong>${esc(r.testName || r.title || 'Lab Report')}</strong>
+                <span class="badge badge-success">${esc(r.status || 'Verified')}</span>
+              </div>
+              <p style="color:var(--mn-muted); margin:4px 0;">${esc(r.summary || r.findings || 'Report published by MediNest Lab.')}</p>
+              <p style="color:var(--mn-muted);">Report ID: ${esc(r.reportId)} | Date: ${esc((r.createdAt || '').slice(0, 10))}</p>
+              ${r.reportUrl && /^https?:\/\//i.test(r.reportUrl) ? `<a href="${esc(r.reportUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="margin-top:6px;">Open Report File</a>` : ''}
+            </div>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No published lab reports yet. Reports uploaded by Laboratory Staff or Admin appear here automatically.</p>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:17px; margin-bottom:10px;">Lab Test Requests & Status (${state.labBookings.length})</h3>
+        ${state.labBookings.length ? `<div class="table-wrap"><table class="mn-table"><thead><tr><th>Request ID</th><th>Test Name</th><th>Date</th><th>Collection</th><th>Requested By</th><th>Status</th></tr></thead><tbody>
+          ${state.labBookings.map((b) => `
+            <tr>
+              <td><code>${esc(b.labBookingId)}</code></td>
+              <td><strong>${esc(b.testName)}</strong><br/><span style="font-size:11px; color:var(--mn-muted);">${esc(b.category || '')}</span></td>
+              <td>${esc(b.scheduledDate)}</td>
+              <td>${b.homeSampleCollection ? 'Home Sample' : 'Hospital Lab'}</td>
+              <td>${esc(b.requestedByName || 'Patient Self-Request')}</td>
+              <td><span class="badge ${b.status === 'Completed' ? 'badge-success' : b.status === 'Cancelled' ? 'badge-danger' : 'badge-warn'}">${esc(b.status)}</span></td>
+            </tr>
+          `).join('')}
+        </tbody></table></div>` : '<p style="font-size:13px; color:var(--mn-muted);">No lab requests yet.</p>'}
+      </div>
+    `;
+
+    $('pat-lab-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const testObj = services.find((s) => s.labServiceId === $('pl-test').value) || services[0];
+      const labBookingId = makeRecordId('MN-LB');
+      const now = new Date().toISOString();
+      await setDoc(doc(db, 'labBookings', labBookingId), {
+        labBookingId,
+        patientId: patient.patientId,
+        patientUid: auth.currentUser?.uid || patient.authUid || '',
+        patientName: patient.fullName,
+        labServiceId: testObj.labServiceId,
+        testName: testObj.name,
+        category: testObj.category || 'Pathology',
+        price: Number(testObj.price || 0),
+        scheduledDate: $('pl-date').value,
+        homeSampleCollection: $('pl-home').checked,
+        collectionAddress: $('pl-home').checked ? $('pl-addr').value.trim() : 'Hospital Diagnostic Center',
+        notes: $('pl-notes').value.trim(),
+        status: 'Requested',
+        requestedByRole: 'patient',
+        requestedByName: patient.fullName,
+        createdAt: now,
+        updatedAt: now,
+      });
+      showToast('Lab test request submitted.', 'success');
+      await loadPatientData();
+      renderView();
+    });
+    return;
+  }
+
+  if (activeTab === 'profile') {
+    const upcomingApts = state.appointments.filter((a) => !['Completed', 'Cancelled'].includes(a.status));
+    const completedApts = state.appointments.filter((a) => a.status === 'Completed');
+    const pendingLab = state.labBookings.filter((b) => !['Completed', 'Cancelled'].includes(b.status));
+    const completedLab = state.labBookings.filter((b) => b.status === 'Completed');
+    const paidInvoices = state.invoices.filter((i) => i.status === 'Paid');
+    const pendingInvoices = state.invoices.filter((i) => !['Paid', 'Refunded'].includes(i.status));
+    const openComplaints = state.complaints.filter((c) => !['Resolved', 'Closed'].includes(c.status));
+    const unreadNotifs = state.notifications.filter((n) => !n.read);
+
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:18px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; border-bottom:1px solid var(--mn-border); padding-bottom:12px; margin-bottom:14px;">
+          <div>
+            <h3 style="font-size:18px;">${esc(patient.fullName)}</h3>
+            <p style="font-size:12px; color:var(--mn-muted);">
+              Patient ID: <strong>${esc(patient.patientId)}</strong> | Mobile: <strong>${esc(patient.mobile)}</strong> | Email: <strong>${esc(patient.authEmail || auth.currentUser?.email || '')}</strong>
+            </p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="prof-go-book" class="btn btn-primary btn-sm">Book Appointment</button>
+            <button type="button" id="prof-go-lab" class="btn btn-secondary btn-sm">Lab &amp; Reports</button>
+          </div>
+        </div>
+        <div class="grid-4">
+          <div class="card">
+            <p class="label">Total Bookings</p>
+            <p style="font-size:22px; font-weight:800;">${state.appointments.length}</p>
+            <p style="font-size:11px; color:var(--mn-muted);">${upcomingApts.length} active/upcoming | ${completedApts.length} completed</p>
+          </div>
+          <div class="card">
+            <p class="label">Lab Reports &amp; Pending</p>
+            <p style="font-size:22px; font-weight:800;">${state.labReports.length} Ready</p>
+            <p style="font-size:11px; color:var(--mn-muted);">${pendingLab.length} pending | ${completedLab.length} finished</p>
+          </div>
+          <div class="card">
+            <p class="label">Payments Status</p>
+            <p style="font-size:22px; font-weight:800;">${paidInvoices.length} Paid</p>
+            <p style="font-size:11px; color:var(--mn-muted);">${pendingInvoices.length} pending payment(s)</p>
+          </div>
+          <div class="card">
+            <p class="label">Prescriptions &amp; Requests</p>
+            <p style="font-size:22px; font-weight:800;">${state.prescriptions.length} Rx</p>
+            <p style="font-size:11px; color:var(--mn-muted);">${openComplaints.length} pending complaint(s) | ${unreadNotifs.length} alert(s)</p>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; margin-bottom:18px;">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4 style="font-size:15px;">Appointments &amp; Timings (${state.appointments.length})</h4>
+            <button type="button" id="prof-go-apts" class="btn btn-secondary btn-sm">Open All</button>
+          </div>
+          ${state.appointments.length ? state.appointments.map((a) => `
+            <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between; gap:8px;">
+                <strong>${esc(a.doctorName)}</strong>
+                <span class="badge ${a.status === 'Confirmed' || a.status === 'Completed' ? 'badge-success' : a.status === 'Cancelled' ? 'badge-danger' : 'badge-warn'}">${esc(a.status)}</span>
+              </div>
+              <p style="color:var(--mn-muted); margin-top:4px;">${esc(a.departmentName)} | Date: <strong>${esc(a.date || a.appointmentDate || '')}</strong> | Time: <strong>${esc(a.slotLabel || a.slotTime || '')}</strong></p>
+              <p style="color:var(--mn-muted);">Payment: <strong>${esc(a.paymentStatus || (Number(a.totalPaid || 0) >= Number(a.consultationFee || 0) ? 'Succeeded / Full Paid' : 'Pending'))}</strong> (${Number(a.totalPaid || 0)}/${Number(a.consultationFee || 0)} INR)</p>
+            </div>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No appointments booked yet.</p>'}
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4 style="font-size:15px;">Reports, Lab Requests &amp; Pending Items</h4>
+          </div>
+          ${state.labReports.map((r) => `
+            <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>Lab Report: ${esc(r.testName || r.title)}</strong>
+                <span class="badge badge-success">${esc(r.status || 'Success / Ready')}</span>
+              </div>
+              <p style="color:var(--mn-muted); margin-top:4px;">${esc(r.summary || r.findings || 'Verified by MediNest Lab')}</p>
+              ${r.reportUrl && /^https?:\/\//i.test(r.reportUrl) ? `<a href="${esc(r.reportUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--mn-primary); font-weight:600;">Download / View Report</a>` : ''}
+            </div>
+          `).join('')}
+          ${pendingLab.map((b) => `
+            <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>Pending Lab Test: ${esc(b.testName)}</strong>
+                <span class="badge badge-warn">${esc(b.status)}</span>
+              </div>
+              <p style="color:var(--mn-muted); margin-top:4px;">Scheduled Date: ${esc(b.scheduledDate)} | ${b.homeSampleCollection ? 'Home Sample Collection' : 'Hospital Lab'}</p>
+            </div>
+          `).join('')}
+          ${pendingInvoices.map((inv) => `
+            <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>Pending Payment (${esc(inv.invoiceId)})</strong>
+                <span class="badge badge-warn">${esc(inv.status)}</span>
+              </div>
+              <p style="color:var(--mn-muted); margin-top:4px;">Due: ${Number(inv.amountDue ?? (inv.totalAmount - (inv.amountPaid || 0)))} INR of ${Number(inv.totalAmount)} INR</p>
+            </div>
+          `).join('')}
+          ${openComplaints.map((c) => `
+            <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>Pending Request: ${esc(c.category)}</strong>
+                <span class="badge badge-warn">${esc(c.status)}</span>
+              </div>
+              <p style="color:var(--mn-muted); margin-top:4px;">${esc(c.description)}</p>
+            </div>
+          `).join('')}
+          ${!state.labReports.length && !pendingLab.length && !pendingInvoices.length && !openComplaints.length ? '<p style="font-size:13px; color:var(--mn-muted);">No pending lab requests, unpaid invoices, or open service requests.</p>' : ''}
+        </div>
+      </div>
+
+      <form id="pat-prof-form" class="card" style="max-width:600px; display:flex; flex-direction:column; gap:10px;">
+        <h3 style="font-size:17px;">Edit Personal Profile (${esc(patient.patientId)})</h3>
+        <label style="font-size:12px; font-weight:600;">Full Name</label>
         <input type="text" id="pp-name" class="input" value="${esc(patient.fullName)}" required />
+        <label style="font-size:12px; font-weight:600;">Mobile Number</label>
         <input type="tel" id="pp-mobile" class="input" value="${esc(patient.mobile)}" required />
+        <label style="font-size:12px; font-weight:600;">Residential Address</label>
         <input type="text" id="pp-addr" class="input" value="${esc(patient.address)}" required />
         <button type="submit" class="btn btn-primary btn-sm">Update Profile</button>
       </form>
     `;
+    $('prof-go-book')?.addEventListener('click', () => { activeTab = 'book'; renderNav(); renderView(); });
+    $('prof-go-lab')?.addEventListener('click', () => { activeTab = 'lab'; renderNav(); renderView(); });
+    $('prof-go-apts')?.addEventListener('click', () => { activeTab = 'appointments'; renderNav(); renderView(); });
     $('pat-prof-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const fullName = $('pp-name').value.trim();
+      const mobile = $('pp-mobile').value.trim();
+      const address = $('pp-addr').value.trim();
       await updateDoc(doc(db, 'patients', patient.patientId), {
-        fullName: $('pp-name').value.trim(), mobile: $('pp-mobile').value.trim(), address: $('pp-addr').value.trim(), updatedAt: new Date().toISOString(),
+        fullName, mobile, address, updatedAt: new Date().toISOString(),
       });
+      patient = { ...patient, fullName, mobile, address };
+      $('pat-name-lbl').textContent = fullName;
       showToast('Profile updated. Past appointments keep original snapshot.', 'success');
+      renderView();
     });
+    return;
+  }
+
+  if (activeTab === 'notifications') {
+    root.innerHTML = `
+      <div class="card">
+        <h3 style="font-size:17px; margin-bottom:12px;">My Notifications (${state.notifications.length})</h3>
+        ${state.notifications.length ? state.notifications.map((n) => `
+          <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <div>
+              <strong style="font-size:13px;">${esc(n.title)}</strong>
+              <p style="font-size:12px; color:var(--mn-muted);">${esc(n.message)}</p>
+              <span style="font-size:11px; color:var(--mn-muted);">${esc((n.createdAt || '').slice(0, 16).replace('T', ' '))}</span>
+            </div>
+            ${n.read ? '<span class="badge badge-success">Read</span>' : `<button type="button" class="btn btn-secondary btn-sm mark-notif-read" data-nid="${esc(n.notificationId)}">Mark Read</button>`}
+          </div>
+        `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No notifications yet. Appointment confirmations, report releases, and admin updates appear here.</p>'}
+      </div>
+    `;
+    root.querySelectorAll('.mark-notif-read').forEach((b) =>
+      b.addEventListener('click', async () => {
+        await updateDoc(doc(db, 'notifications', b.dataset.nid), { read: true });
+        await loadPatientData();
+        renderView();
+      })
+    );
     return;
   }
 
@@ -310,7 +550,55 @@ async function renderView() {
     return;
   }
 
-  root.innerHTML = `<div class="card"><p style="font-size:13px;">Complaints submitted: ${state.complaints.length}</p></div>`;
+  root.innerHTML = `
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:16px;">
+      <form id="pat-cmp-form" class="card" style="display:flex; flex-direction:column; gap:10px;">
+        <h3 style="font-size:17px;">Submit Feedback / Request / Complaint</h3>
+        <select id="pc-cat" class="input">
+          <option value="General Service Issue">General Service Issue</option>
+          <option value="Waiting Time">Waiting Time</option>
+          <option value="Doctor Availability">Doctor Availability</option>
+          <option value="Billing Issues">Billing Issues</option>
+          <option value="Laboratory Services">Laboratory Services</option>
+          <option value="Staff Behaviour">Staff Behaviour</option>
+        </select>
+        <textarea id="pc-desc" class="input" rows="4" placeholder="Describe your feedback, complaint, or assistance request..." required></textarea>
+        <button type="submit" class="btn btn-primary btn-sm">Submit Request</button>
+      </form>
+      <div class="card">
+        <h3 style="font-size:17px; margin-bottom:10px;">My Submitted Requests (${state.complaints.length})</h3>
+        ${state.complaints.length ? state.complaints.map((c) => `
+          <div style="border:1px solid var(--mn-border); border-radius:6px; padding:10px; margin-bottom:8px; font-size:12px;">
+            <div style="display:flex; justify-content:space-between;">
+              <strong>${esc(c.category)}</strong>
+              <span class="badge ${c.status === 'Resolved' || c.status === 'Closed' ? 'badge-success' : 'badge-warn'}">${esc(c.status)}</span>
+            </div>
+            <p style="margin-top:4px; color:var(--mn-muted);">${esc(c.description)}</p>
+            ${c.resolutionNotes ? `<p style="margin-top:4px;"><strong>Admin Response:</strong> ${esc(c.resolutionNotes)}</p>` : ''}
+          </div>
+        `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No requests or complaints submitted yet.</p>'}
+      </div>
+    </div>
+  `;
+  $('pat-cmp-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const complaintId = makeRecordId('MN-CMP');
+    const now = new Date().toISOString();
+    await setDoc(doc(db, 'complaints', complaintId), {
+      complaintId,
+      patientId: patient.patientId,
+      patientUid: auth.currentUser?.uid || patient.authUid || '',
+      patientName: patient.fullName,
+      category: $('pc-cat').value,
+      description: $('pc-desc').value.trim(),
+      status: 'Submitted',
+      createdAt: now,
+      updatedAt: now,
+    });
+    showToast('Request submitted to Hospital Administration.', 'success');
+    await loadPatientData();
+    renderView();
+  });
 }
 
 $('pat-logout-btn').addEventListener('click', () => signOut(auth));

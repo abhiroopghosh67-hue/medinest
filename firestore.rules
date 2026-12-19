@@ -229,7 +229,9 @@ service cloud.firestore {
     // Notifications & Messages
     match /notifications/{docId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.userUid == request.auth.uid);
-      allow write: if false;
+      allow create: if isAdmin() || isDoctor() || hasRole('lab') || isReceptionist();
+      allow update: if isAdmin() || (isSignedIn() && resource.data.userUid == request.auth.uid);
+      allow delete: if false;
     }
 
     match /leaveRequests/{docId} {
@@ -246,7 +248,9 @@ service cloud.firestore {
 
     match /complaints/{docId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow create: if isSignedIn() && request.resource.data.patientUid == request.auth.uid;
+      allow update: if isAdmin();
+      allow delete: if false;
     }
 
     match /feedback/{docId} {
@@ -276,13 +280,16 @@ service cloud.firestore {
     }
 
     match /labBookings/{docId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow read: if isAdmin() || hasRole('lab') || isDoctor() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow create: if isSignedIn() || isDoctor() || isAdmin();
+      allow update: if hasRole('lab') || isAdmin();
+      allow delete: if false;
     }
 
     match /labReports/{docId} {
-      allow read: if isAdmin() || hasRole('lab') || (isSignedIn() && resource.data.patientUid == request.auth.uid);
-      allow write: if false;
+      allow read: if isAdmin() || hasRole('lab') || isDoctor() || (isSignedIn() && resource.data.patientUid == request.auth.uid);
+      allow create, update: if hasRole('lab') || isAdmin();
+      allow delete: if false;
     }
 
     match /pharmacyInventory/{docId} {

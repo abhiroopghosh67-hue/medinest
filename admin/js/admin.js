@@ -32,10 +32,12 @@ const NAV_ITEMS = [
   { id: 'receptionists', label: 'Receptionist & Staff', perm: 'receptionists' },
   { id: 'admins', label: 'Admin Access Rights', perm: 'admins' },
   { id: 'departments', label: 'Departments (24)', perm: 'departments' },
-  { id: 'patients', label: 'Patients', perm: 'patients' },
+  { id: 'patients', label: 'Patients (360 View)', perm: 'patients' },
   { id: 'appointments', label: 'Appointments', perm: 'appointments' },
+  { id: 'lab', label: 'Lab Requests & Reports', perm: 'services' },
   { id: 'payments', label: 'Payment Verification', perm: 'payments' },
   { id: 'leaves', label: 'Doctor Leave Requests', perm: 'schedules' },
+  { id: 'complaints', label: 'Complaints & Inquiries', perm: null },
   { id: 'media', label: 'IMGBB Media Manager', perm: null },
   { id: 'reports', label: 'Reports & Excel', perm: 'reports' },
   { id: 'audit', label: 'Audit Logs', perm: 'auditLogs' },
@@ -46,9 +48,14 @@ const NAV_ITEMS = [
 const $ = (id) => document.getElementById(id);
 let currentUserRecord = null;
 let activeTab = 'dashboard';
+let selectedPatientId = '';
+let aptFilter = 'All';
+let selectedLabBookingId = '';
 let state = {
   patients: [], doctors: [], receptionists: [], admins: [], staff: [],
-  departments: [], appointments: [], payments: [], leaves: [], media: [], auditLogs: [],
+  departments: [], appointments: [], payments: [], invoices: [], prescriptions: [],
+  labBookings: [], labReports: [], leaves: [], complaints: [], contactMessages: [],
+  media: [], auditLogs: [],
   hospitalSettings: {}, websiteSettings: {},
 };
 
@@ -60,7 +67,7 @@ const hasPerm = (perm) => {
 };
 
 async function loadAdminData() {
-  const [pS, dS, rS, aS, stS, depS, aptS, payS, lvS, medS, audS] = await Promise.all([
+  const [pS, dS, rS, aS, stS, depS, aptS, payS, invS, rxS, lbS, lrS, lvS, cmpS, msgS, medS, audS] = await Promise.all([
     getDocs(collection(db, 'patients')),
     getDocs(collection(db, 'doctors')),
     getDocs(collection(db, 'receptionists')),
@@ -69,7 +76,13 @@ async function loadAdminData() {
     getDocs(collection(db, 'departments')),
     getDocs(collection(db, 'appointments')),
     getDocs(collection(db, 'payments')),
+    getDocs(collection(db, 'invoices')).catch(() => ({ docs: [] })),
+    getDocs(collection(db, 'prescriptions')).catch(() => ({ docs: [] })),
+    getDocs(collection(db, 'labBookings')).catch(() => ({ docs: [] })),
+    getDocs(collection(db, 'labReports')).catch(() => ({ docs: [] })),
     getDocs(collection(db, 'leaveRequests')),
+    getDocs(collection(db, 'complaints')).catch(() => ({ docs: [] })),
+    getDocs(collection(db, 'contactMessages')).catch(() => ({ docs: [] })),
     getDocs(collection(db, 'mediaAssets')),
     getDocs(collection(db, 'auditLogs')),
   ]);
@@ -82,7 +95,13 @@ async function loadAdminData() {
   state.departments = depS.docs.map((x) => x.data());
   state.appointments = aptS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   state.payments = payS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.invoices = invS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.prescriptions = rxS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.labBookings = lbS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.labReports = lrS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   state.leaves = lvS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.complaints = cmpS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.contactMessages = msgS.docs.map((x) => x.data()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   state.media = medS.docs.map((x) => x.data()).filter((m) => m.recordStatus !== 'deleted');
   state.auditLogs = audS.docs.map((x) => x.data()).sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || '')).slice(0, 100);
 }
@@ -262,42 +281,61 @@ function renderView() {
   }
 
   if (activeTab === 'receptionists') {
+    const allStaff = [
+      ...state.receptionists.map((r) => ({ id: r.receptionistId, name: r.name, email: r.email, role: 'receptionist', status: r.status })),
+      ...state.staff.map((s) => ({ id: s.staffId, name: s.name || s.fullName, email: s.email, role: s.role, status: s.status || 'active' })),
+    ];
     root.innerHTML = `
       <div class="grid-2">
         <form id="create-rec-form" class="card" style="display:flex; flex-direction:column; gap:10px;">
-          <h3 style="font-size:17px;">Create Receptionist Account (Auto-adds to Firebase Auth)</h3>
+          <h3 style="font-size:17px;">Create Staff / Receptionist Account (Firebase Auth)</h3>
+          <select id="r-role" class="input" required>
+            <option value="receptionist">Receptionist</option>
+            <option value="lab">Laboratory Staff</option>
+            <option value="pharmacy">Pharmacy Staff</option>
+            <option value="billing">Billing Staff</option>
+            <option value="nursing">Nursing Staff</option>
+          </select>
           <input type="text" id="r-name" class="input" placeholder="Full Name" required />
           <input type="email" id="r-email" class="input" placeholder="Email ID" required />
           <input type="password" id="r-pass" class="input" placeholder="Password (min 6 chars)" minlength="6" required />
           <input type="tel" id="r-mobile" class="input" placeholder="Mobile Number" value="+91 9330186436" required />
-          <button type="submit" class="btn btn-primary">Create Receptionist Account</button>
+          <button type="submit" class="btn btn-primary">Create Staff Account</button>
         </form>
         <div style="display:flex; flex-direction:column; gap:10px;">
-          ${state.receptionists
+          ${allStaff
             .map(
-              (r) => `<div class="card" style="display:flex; justify-content:space-between;"><div><p style="font-weight:700;">${esc(r.name)}</p><p style="font-size:12px; color:var(--mn-muted);">${esc(r.email)} | ${esc(r.receptionistId)}</p></div><span class="badge badge-success">${esc(r.status)}</span></div>`
+              (r) => `<div class="card" style="display:flex; justify-content:space-between; align-items:center;"><div><p style="font-weight:700;">${esc(r.name)} <span class="badge">${esc(r.role)}</span></p><p style="font-size:12px; color:var(--mn-muted);">${esc(r.email)} | ${esc(r.id)}</p></div><span class="badge badge-success">${esc(r.status)}</span></div>`
             )
-            .join('') || '<div class="card">No receptionists provisioned yet.</div>'}
+            .join('') || '<div class="card">No staff or receptionists provisioned yet.</div>'}
         </div>
       </div>
     `;
     $('create-rec-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
+        const role = $('r-role').value;
         const email = $('r-email').value.trim();
+        const name = $('r-name').value.trim();
+        const mobile = $('r-mobile').value.trim();
         const uid = await provisionStaffFirebaseAuth(email, $('r-pass').value);
-        const receptionistId = makeRecordId('REC');
         const now = new Date().toISOString();
-        await setDoc(doc(db, 'receptionists', receptionistId), {
-          receptionistId, uid, name: $('r-name').value.trim(), email, mobile: $('r-mobile').value.trim(), status: 'active', createdAt: now,
-        });
-        await setDoc(doc(db, 'users', uid), { uid, email, role: 'receptionist', receptionistId, status: 'active', preferredLanguage: 'en', createdAt: now, updatedAt: now });
-        await writeAudit(auth.currentUser.uid, 'admin', 'RECEPTIONIST_CREATED', 'receptionist', receptionistId, { email });
-        showToast('Receptionist account added to Firebase Authentication.', 'success');
+        if (role === 'receptionist') {
+          const receptionistId = makeRecordId('REC');
+          await setDoc(doc(db, 'receptionists', receptionistId), { receptionistId, uid, name, email, mobile, status: 'active', createdAt: now });
+          await setDoc(doc(db, 'users', uid), { uid, email, role: 'receptionist', receptionistId, status: 'active', preferredLanguage: 'en', createdAt: now, updatedAt: now });
+          await writeAudit(auth.currentUser.uid, 'admin', 'RECEPTIONIST_CREATED', 'receptionist', receptionistId, { email });
+        } else {
+          const staffId = makeRecordId('STF');
+          await setDoc(doc(db, 'staff', staffId), { staffId, uid, name, email, mobile, role, status: 'active', createdAt: now });
+          await setDoc(doc(db, 'users', uid), { uid, email, role, staffId, status: 'active', preferredLanguage: 'en', createdAt: now, updatedAt: now });
+          await writeAudit(auth.currentUser.uid, 'admin', 'STAFF_CREATED', 'staff', staffId, { email, role });
+        }
+        showToast(`${role} account added to Firebase Authentication.`, 'success');
         await loadAdminData();
         renderView();
       } catch (err) {
-        showToast(err.message || 'Failed to create receptionist.', 'error');
+        showToast(err.message || 'Failed to create staff account.', 'error');
       }
     });
     return;
@@ -537,9 +575,359 @@ function renderView() {
     return;
   }
 
-  // Fallback list views (patients, appointments, leaves, audit)
-  const items = state[activeTab] || state.auditLogs || [];
-  root.innerHTML = `<div class="card"><pre style="font-size:12px; white-space:pre-wrap;">${esc(JSON.stringify(items.slice(0, 30), null, 2))}</pre></div>`;
+  if (activeTab === 'patients') {
+    const activePid = selectedPatientId || state.patients[0]?.patientId || '';
+    const patObj = state.patients.find((p) => p.patientId === activePid);
+    const patApts = state.appointments.filter((a) => a.patientId === activePid);
+    const patLabB = state.labBookings.filter((b) => b.patientId === activePid);
+    const patLabR = state.labReports.filter((r) => r.patientId === activePid);
+    const patRx = state.prescriptions.filter((r) => r.patientId === activePid);
+    const patPays = state.payments.filter((p) => p.patientId === activePid);
+
+    root.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Registered Patients (${state.patients.length})</h3>
+          ${state.patients.length ? state.patients.map((p) => `
+            <button type="button" class="btn ${p.patientId === activePid ? 'btn-primary' : 'btn-secondary'} btn-sm adm-pick-pat" data-pid="${esc(p.patientId)}" style="width:100%; justify-content:space-between; margin-bottom:6px;">
+              <span>${esc(p.fullName)} (${esc(p.patientId)})</span>
+              <span>${state.appointments.filter((a) => a.patientId === p.patientId).length} booking(s)</span>
+            </button>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No patients registered yet.</p>'}
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Patient 360 Control Panel ${patObj ? `- ${esc(patObj.fullName)}` : ''}</h3>
+          ${patObj ? `
+            <p style="font-size:12px; color:var(--mn-muted); margin-bottom:10px;">
+              ID: <strong>${esc(patObj.patientId)}</strong> | Mobile: <strong>${esc(patObj.mobile)}</strong> | Email: <strong>${esc(patObj.authEmail || patObj.contactEmail || '')}</strong>
+            </p>
+            <div style="margin-bottom:12px;">
+              <p style="font-size:12px; font-weight:700;">Appointments (${patApts.length})</p>
+              ${patApts.length ? patApts.map((a) => `
+                <div style="border-bottom:1px solid var(--mn-border); padding:6px 0; font-size:12px; display:flex; justify-content:space-between;">
+                  <span>${esc(a.doctorName)} (${esc(a.appointmentDate || a.date)} ${esc(a.slotTime || a.slotLabel || '')})</span>
+                  <span><span class="badge">${esc(a.status)}</span> <span class="badge">${esc(a.paymentStatus || '')}</span></span>
+                </div>
+              `).join('') : '<p style="font-size:12px; color:var(--mn-muted);">No appointments.</p>'}
+            </div>
+            <div style="margin-bottom:12px;">
+              <p style="font-size:12px; font-weight:700;">Lab Requests (${patLabB.length}) &amp; Reports (${patLabR.length})</p>
+              ${patLabR.map((r) => `<p style="font-size:12px; padding:4px 0;"><strong>Report Ready:</strong> ${esc(r.testName || r.title)} (${esc(r.status)})</p>`).join('')}
+              ${patLabB.map((b) => `<p style="font-size:12px; padding:4px 0; color:var(--mn-muted);">Request: ${esc(b.testName)} | Date: ${esc(b.scheduledDate)} | <span class="badge">${esc(b.status)}</span></p>`).join('')}
+            </div>
+            <div style="margin-bottom:12px;">
+              <p style="font-size:12px; font-weight:700;">Prescriptions (${patRx.length}) &amp; Payments (${patPays.length})</p>
+              ${patRx.map((r) => `<p style="font-size:12px;">Rx ${esc(r.prescriptionId)}: ${esc(r.diagnosis)}</p>`).join('')}
+              ${patPays.map((py) => `<p style="font-size:12px;">Payment ${esc(py.paymentId)}: ${Number(py.amount || 0)} INR (${esc(py.status)})</p>`).join('')}
+            </div>
+          ` : '<p style="font-size:13px; color:var(--mn-muted);">Select a patient to view full bookings, lab requests, reports, and payments.</p>'}
+        </div>
+      </div>
+    `;
+    root.querySelectorAll('.adm-pick-pat').forEach((b) =>
+      b.addEventListener('click', () => {
+        selectedPatientId = b.dataset.pid;
+        renderView();
+      })
+    );
+    return;
+  }
+
+  if (activeTab === 'appointments') {
+    const statuses = ['All', 'Slot Reserved', 'Pending Verification', 'Confirmed', 'Called', 'In Consultation', 'Completed', 'Cancelled'];
+    const filtered = aptFilter === 'All' ? state.appointments : state.appointments.filter((a) => a.status === aptFilter);
+    root.innerHTML = `
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+          <h3 style="font-size:17px;">All Appointments (${filtered.length})</h3>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${statuses.map((st) => `<button type="button" class="btn ${aptFilter === st ? 'btn-primary' : 'btn-secondary'} btn-sm adm-apt-filter" data-st="${esc(st)}">${esc(st)}</button>`).join('')}
+          </div>
+        </div>
+        ${filtered.length ? `<div class="table-wrap"><table class="mn-table"><thead><tr><th>Appointment</th><th>Patient</th><th>Doctor &amp; Time</th><th>Payment</th><th>Status</th><th>Control</th></tr></thead><tbody>
+          ${filtered.map((a) => `
+            <tr>
+              <td><code>${esc(a.appointmentId)}</code></td>
+              <td><strong>${esc(a.patientName)}</strong><br/><span style="font-size:11px; color:var(--mn-muted);">${esc(a.patientId)}</span></td>
+              <td><strong>${esc(a.doctorName)}</strong><br/><span style="font-size:11px; color:var(--mn-muted);">${esc(a.appointmentDate || a.date)} ${esc(a.slotTime || a.slotLabel || '')}</span></td>
+              <td>${Number(a.totalPaid || 0)}/${Number(a.consultationFee || 0)} INR<br/><span style="font-size:11px;">${esc(a.paymentStatus || '')}</span></td>
+              <td><span class="badge">${esc(a.status)}</span></td>
+              <td style="display:flex; gap:4px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm adm-apt-act" data-id="${esc(a.appointmentId)}" data-st="Confirmed">Confirm</button>
+                <button type="button" class="btn btn-secondary btn-sm adm-apt-act" data-id="${esc(a.appointmentId)}" data-st="Completed">Complete</button>
+                <button type="button" class="btn btn-danger btn-sm adm-apt-act" data-id="${esc(a.appointmentId)}" data-st="Cancelled">Cancel</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody></table></div>` : '<p style="font-size:13px; color:var(--mn-muted);">No appointments match this filter.</p>'}
+      </div>
+    `;
+    root.querySelectorAll('.adm-apt-filter').forEach((b) =>
+      b.addEventListener('click', () => {
+        aptFilter = b.dataset.st;
+        renderView();
+      })
+    );
+    root.querySelectorAll('.adm-apt-act').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const now = new Date().toISOString();
+        await updateDoc(doc(db, 'appointments', b.dataset.id), { status: b.dataset.st, updatedAt: now });
+        await writeAudit(auth.currentUser.uid, 'admin', 'APPOINTMENT_STATUS_UPDATED', 'appointment', b.dataset.id, { status: b.dataset.st });
+        showToast(`Appointment ${b.dataset.id} marked ${b.dataset.st}.`, 'success');
+        await loadAdminData();
+        renderView();
+      })
+    );
+    return;
+  }
+
+  if (activeTab === 'lab') {
+    const LAB_STATUSES = ['Requested', 'Scheduled', 'Sample Collected', 'Processing', 'Verification Pending', 'Completed', 'Cancelled'];
+    const selBook = state.labBookings.find((b) => b.labBookingId === selectedLabBookingId) || null;
+    root.innerHTML = `
+      <div class="grid-2" style="margin-bottom:16px;">
+        <form id="adm-lab-rep-form" class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h3 style="font-size:17px;">Admin Control: Upload &amp; Publish Lab Report</h3>
+          <select id="alr-booking" class="input">
+            <option value="">-- Optional: Link Pending Lab Request --</option>
+            ${state.labBookings.filter((b) => b.status !== 'Cancelled').map((b) => `
+              <option value="${esc(b.labBookingId)}" ${selectedLabBookingId === b.labBookingId ? 'selected' : ''}>
+                ${esc(b.labBookingId)} | ${esc(b.patientName)} - ${esc(b.testName)} [${esc(b.status)}]
+              </option>
+            `).join('')}
+          </select>
+          <select id="alr-pid" class="input" required>
+            <option value="">-- Select Patient --</option>
+            ${state.patients.map((p) => `<option value="${esc(p.patientId)}" ${selBook?.patientId === p.patientId ? 'selected' : ''}>${esc(p.fullName)} (${esc(p.patientId)})</option>`).join('')}
+          </select>
+          <input type="text" id="alr-title" class="input" placeholder="Test / Report Name" value="${esc(selBook?.testName || '')}" required />
+          <textarea id="alr-summary" class="input" rows="3" placeholder="Report observations & clinical summary" required></textarea>
+          <input type="text" id="alr-url" class="input" placeholder="Report Image/PDF URL or IMGBB embed code (optional)" />
+          <button type="submit" class="btn btn-primary btn-sm">Publish Verified Report to Patient Profile</button>
+        </form>
+
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Published Lab Reports (${state.labReports.length})</h3>
+          ${state.labReports.length ? state.labReports.slice(0, 12).map((r) => `
+            <div style="border-bottom:1px solid var(--mn-border); padding:8px 0; font-size:12px;">
+              <strong>${esc(r.testName || r.title)}</strong> - ${esc(r.patientName || r.patientId)} <span class="badge badge-success">${esc(r.status || 'Completed')}</span>
+              <p style="color:var(--mn-muted); margin-top:2px;">${esc(r.summary || r.findings || '')}</p>
+            </div>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No published lab reports yet.</p>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:17px; margin-bottom:10px;">All Pending &amp; Completed Lab Requests (${state.labBookings.length})</h3>
+        ${state.labBookings.length ? `<div class="table-wrap"><table class="mn-table"><thead><tr><th>Request ID</th><th>Patient</th><th>Test &amp; Date</th><th>Status Control</th><th>Action</th></tr></thead><tbody>
+          ${state.labBookings.map((b) => `
+            <tr>
+              <td><code>${esc(b.labBookingId)}</code></td>
+              <td><strong>${esc(b.patientName)}</strong> (${esc(b.patientId)})</td>
+              <td>${esc(b.testName)} | ${esc(b.scheduledDate)}</td>
+              <td>
+                <select class="input adm-lb-sel" data-id="${esc(b.labBookingId)}">
+                  ${LAB_STATUSES.map((s) => `<option value="${esc(s)}" ${b.status === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                </select>
+              </td>
+              <td style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-primary btn-sm adm-lb-save" data-id="${esc(b.labBookingId)}">Save</button>
+                <button type="button" class="btn btn-secondary btn-sm adm-lb-pick" data-id="${esc(b.labBookingId)}">Upload Report</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody></table></div>` : '<p style="font-size:13px; color:var(--mn-muted);">No lab requests yet.</p>'}
+      </div>
+    `;
+
+    $('alr-booking').addEventListener('change', (e) => {
+      selectedLabBookingId = e.target.value;
+      const b = state.labBookings.find((x) => x.labBookingId === selectedLabBookingId);
+      if (b) {
+        $('alr-pid').value = b.patientId || '';
+        $('alr-title').value = b.testName || '';
+      }
+    });
+
+    root.querySelectorAll('.adm-lb-pick').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        selectedLabBookingId = btn.dataset.id;
+        const b = state.labBookings.find((x) => x.labBookingId === selectedLabBookingId);
+        $('alr-booking').value = selectedLabBookingId;
+        if (b) {
+          $('alr-pid').value = b.patientId || '';
+          $('alr-title').value = b.testName || '';
+        }
+        $('alr-summary').focus();
+      })
+    );
+
+    root.querySelectorAll('.adm-lb-save').forEach((btn) =>
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const sel = root.querySelector(`.adm-lb-sel[data-id="${CSS.escape(id)}"]`);
+        const nextStatus = sel?.value;
+        const booking = state.labBookings.find((b) => b.labBookingId === id);
+        if (!booking || !nextStatus) return;
+        const now = new Date().toISOString();
+        await updateDoc(doc(db, 'labBookings', id), { status: nextStatus, updatedAt: now });
+        if (booking.patientUid) {
+          const nid = makeRecordId('MN-NTF');
+          await setDoc(doc(db, 'notifications', nid), {
+            notificationId: nid, userUid: booking.patientUid,
+            title: `Lab Test Update: ${booking.testName}`, message: `Status updated to ${nextStatus} by Admin.`,
+            category: 'lab', read: false, createdAt: now,
+          });
+        }
+        await writeAudit(auth.currentUser.uid, 'admin', 'LAB_BOOKING_UPDATED', 'labBooking', id, { status: nextStatus });
+        showToast(`Lab request ${id} updated to ${nextStatus}.`, 'success');
+        await loadAdminData();
+        renderView();
+      })
+    );
+
+    $('adm-lab-rep-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const bookingId = $('alr-booking').value.trim();
+      const patientId = $('alr-pid').value.trim();
+      const testName = $('alr-title').value.trim();
+      const summary = $('alr-summary').value.trim();
+      const rawUrl = $('alr-url').value.trim();
+      let reportUrl = '';
+      if (rawUrl) {
+        const parsed = parseImgbbInput(rawUrl);
+        if (!parsed.valid) {
+          showToast(parsed.error, 'error');
+          return;
+        }
+        reportUrl = parsed.imageUrl;
+      }
+      const pObj = state.patients.find((p) => p.patientId === patientId);
+      const bObj = state.labBookings.find((b) => b.labBookingId === bookingId);
+      const patientUid = bObj?.patientUid || pObj?.authUid || '';
+      const patientName = bObj?.patientName || pObj?.fullName || patientId;
+      const reportId = makeRecordId('MN-REP');
+      const now = new Date().toISOString();
+      await setDoc(doc(db, 'labReports', reportId), {
+        reportId, labBookingId: bookingId || null, patientId, patientUid, patientName,
+        testName, title: testName, summary, findings: summary, reportUrl, status: 'Completed',
+        verifiedByUid: auth.currentUser.uid, verifiedByName: currentUserRecord.email || 'MediNest Admin',
+        createdAt: now, updatedAt: now,
+      });
+      if (bookingId) {
+        await updateDoc(doc(db, 'labBookings', bookingId), { status: 'Completed', reportId, updatedAt: now });
+      }
+      if (patientUid) {
+        const nid = makeRecordId('MN-NTF');
+        await setDoc(doc(db, 'notifications', nid), {
+          notificationId: nid, userUid: patientUid,
+          title: `Lab Report Published: ${testName}`, message: `Your report (${reportId}) is ready in your Patient Profile.`,
+          category: 'lab_report', read: false, createdAt: now,
+        });
+      }
+      await writeAudit(auth.currentUser.uid, 'admin', 'LAB_REPORT_PUBLISHED', 'labReport', reportId, { patientId, bookingId });
+      selectedLabBookingId = '';
+      showToast(`Report ${reportId} published.`, 'success');
+      await loadAdminData();
+      renderView();
+    });
+    return;
+  }
+
+  if (activeTab === 'leaves') {
+    root.innerHTML = `
+      <div class="card">
+        <h3 style="font-size:17px; margin-bottom:10px;">Doctor Leave Requests (${state.leaves.length})</h3>
+        ${state.leaves.length ? state.leaves.map((l) => `
+          <div style="border-bottom:1px solid var(--mn-border); padding:10px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div>
+              <strong>${esc(l.doctorName)}</strong> - ${esc(l.subject)} <span class="badge">${esc(l.status)}</span>
+              <p style="font-size:12px; color:var(--mn-muted);">${esc(l.leaveDate)} (${esc(l.startTime)} - ${esc(l.endTime)}) | Reason: ${esc(l.reason)}</p>
+            </div>
+            ${l.status === 'Pending' ? `
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-primary btn-sm adm-lv-act" data-id="${esc(l.leaveId)}" data-st="Approved">Approve</button>
+                <button type="button" class="btn btn-danger btn-sm adm-lv-act" data-id="${esc(l.leaveId)}" data-st="Rejected">Reject</button>
+              </div>
+            ` : ''}
+          </div>
+        `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No leave requests submitted.</p>'}
+      </div>
+    `;
+    root.querySelectorAll('.adm-lv-act').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const now = new Date().toISOString();
+        await updateDoc(doc(db, 'leaveRequests', b.dataset.id), { status: b.dataset.st, reviewedAt: now });
+        await writeAudit(auth.currentUser.uid, 'admin', `LEAVE_${b.dataset.st.toUpperCase()}`, 'leaveRequest', b.dataset.id, {});
+        showToast(`Leave request ${b.dataset.st}.`, 'success');
+        await loadAdminData();
+        renderView();
+      })
+    );
+    return;
+  }
+
+  if (activeTab === 'complaints') {
+    root.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Patient Complaints &amp; Requests (${state.complaints.length})</h3>
+          ${state.complaints.length ? state.complaints.map((c) => `
+            <div style="border-bottom:1px solid var(--mn-border); padding:10px 0;">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>${esc(c.patientName || c.patientId)} - ${esc(c.category)}</strong>
+                <span class="badge">${esc(c.status)}</span>
+              </div>
+              <p style="font-size:12px; color:var(--mn-muted); margin:4px 0;">${esc(c.description)}</p>
+              <div style="display:flex; gap:6px; margin-top:6px;">
+                <input type="text" class="input adm-cmp-note" data-id="${esc(c.complaintId)}" placeholder="Admin resolution note..." value="${esc(c.resolutionNotes || '')}" />
+                <button type="button" class="btn btn-primary btn-sm adm-cmp-resolve" data-id="${esc(c.complaintId)}">Resolve</button>
+              </div>
+            </div>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No patient complaints or requests yet.</p>'}
+        </div>
+        <div class="card">
+          <h3 style="font-size:17px; margin-bottom:10px;">Public Contact Inquiries (${state.contactMessages.length})</h3>
+          ${state.contactMessages.length ? state.contactMessages.map((m) => `
+            <div style="border-bottom:1px solid var(--mn-border); padding:8px 0; font-size:12px;">
+              <strong>${esc(m.name)} (${esc(m.mobile || m.phone || '')})</strong> - ${esc(m.subject || 'General')}
+              <p style="color:var(--mn-muted);">${esc(m.message || m.notes || '')}</p>
+            </div>
+          `).join('') : '<p style="font-size:13px; color:var(--mn-muted);">No stored inquiries in Firestore.</p>'}
+        </div>
+      </div>
+    `;
+    root.querySelectorAll('.adm-cmp-resolve').forEach((btn) =>
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const note = root.querySelector(`.adm-cmp-note[data-id="${CSS.escape(id)}"]`)?.value.trim() || 'Resolved by MediNest Administration';
+        const cmp = state.complaints.find((c) => c.complaintId === id);
+        const now = new Date().toISOString();
+        await updateDoc(doc(db, 'complaints', id), { status: 'Resolved', resolutionNotes: note, updatedAt: now });
+        if (cmp?.patientUid) {
+          const nid = makeRecordId('MN-NTF');
+          await setDoc(doc(db, 'notifications', nid), {
+            notificationId: nid, userUid: cmp.patientUid,
+            title: `Request Resolved: ${cmp.category}`, message: note, category: 'complaint', read: false, createdAt: now,
+          });
+        }
+        showToast('Complaint marked Resolved and patient notified.', 'success');
+        await loadAdminData();
+        renderView();
+      })
+    );
+    return;
+  }
+
+  root.innerHTML = `
+    <div class="card">
+      <h3 style="font-size:17px; margin-bottom:10px;">System Audit Logs (${state.auditLogs.length})</h3>
+      ${state.auditLogs.length ? `<div class="table-wrap"><table class="mn-table"><thead><tr><th>Timestamp</th><th>Role</th><th>Action</th><th>Entity</th></tr></thead><tbody>
+        ${state.auditLogs.map((l) => `<tr><td>${esc((l.timestamp || l.createdAt || '').slice(0, 19).replace('T', ' '))}</td><td>${esc(l.userRole || l.actorRole || '')}</td><td><strong>${esc(l.action || '')}</strong></td><td>${esc(l.recordType || l.entityType || '')} ${esc(l.recordId || l.entityId || '')}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p style="font-size:13px; color:var(--mn-muted);">No audit entries recorded yet.</p>'}
+    </div>
+  `;
 }
 
 // Auth Gate
